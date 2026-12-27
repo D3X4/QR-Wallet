@@ -13,9 +13,12 @@ import io.github.d3x4.qrwallet.data.QrType
 import io.github.d3x4.qrwallet.data.ScannedQr
 import io.github.d3x4.qrwallet.data.TrashRetention
 import io.github.d3x4.qrwallet.data.TrashedQrItem
+import io.github.d3x4.qrwallet.data.UpdateFrequency
 import io.github.d3x4.qrwallet.data.WalletRepository
 import io.github.d3x4.qrwallet.data.WalletState
 import io.github.d3x4.qrwallet.qr.ImageStore
+import io.github.d3x4.qrwallet.update.ReleaseInfo
+import io.github.d3x4.qrwallet.update.UpdateChecker
 import io.github.d3x4.qrwallet.widget.QrWidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,6 +43,13 @@ data class UiState(
     val trash: List<TrashedQrItem> = emptyList(),
     val trashRetention: TrashRetention = TrashRetention.DAYS_30,
     val appTheme: AppThemeMode = AppThemeMode.SYSTEM,
+    val updateFrequency: UpdateFrequency = UpdateFrequency.DAILY,
+    val lastUpdateCheckAt: Long = 0L,
+    val updateChecking: Boolean = false,
+    val updateStatus: String? = null,
+    val availableUpdate: ReleaseInfo? = null,
+    val showUpdateDialog: Boolean = false,
+    val updateBannerDismissed: Boolean = false,
     val searchQuery: String = "",
     val selectedType: QrType? = null,
     val screen: AppScreen = AppScreen.Home,
@@ -62,7 +72,12 @@ private data class LocalNavState(
     val searchQuery: String = "",
     val selectedType: QrType? = null,
     val screen: AppScreen = AppScreen.Home,
-    val dynamicUpiPrompt: QrItem? = null
+    val dynamicUpiPrompt: QrItem? = null,
+    val updateChecking: Boolean = false,
+    val updateStatus: String? = null,
+    val availableUpdate: ReleaseInfo? = null,
+    val showUpdateDialog: Boolean = false,
+    val updateBannerDismissed: Boolean = false
 )
 
 class QrWalletViewModel(application: Application) : AndroidViewModel(application) {
@@ -77,6 +92,13 @@ class QrWalletViewModel(application: Application) : AndroidViewModel(application
             trash = wallet.trash,
             trashRetention = wallet.trashRetention,
             appTheme = wallet.appTheme,
+            updateFrequency = wallet.updateFrequency,
+            lastUpdateCheckAt = wallet.lastUpdateCheckAt,
+            updateChecking = nav.updateChecking,
+            updateStatus = nav.updateStatus,
+            availableUpdate = nav.availableUpdate,
+            showUpdateDialog = nav.showUpdateDialog,
+            updateBannerDismissed = nav.updateBannerDismissed,
             searchQuery = nav.searchQuery,
             selectedType = nav.selectedType,
             screen = nav.screen,
@@ -86,6 +108,80 @@ class QrWalletViewModel(application: Application) : AndroidViewModel(application
 
     init {
         purgeExpiredTrash()
+        viewModelScope.launch {
+            val state = repo.getState()
+            UpdateChecker.scheduleBackgroundCheck(getApplication(), state.updateFrequency)
+            if (state.updateFrequency.isDue(state.lastUpdateCheckAt, System.currentTimeMillis())) {
+                checkForUpdates(manual = false, openDialogIfAvailable = false)
+            }
+        }
+    }
+
+    fun setUpdateFrequency(frequency: UpdateFrequency) {
+        viewModelScope.launch {
+            repo.updateState { it.copy(updateFrequency = frequency) }
+            UpdateChecker.scheduleBackgroundCheck(getApplication(), frequency)
+        }
+    }
+
+    fun openUpdateDialog() {
+        if (navState.value.availableUpdate != null) {
+            navState.value = navState.value.copy(showUpdateDialog = true)
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        navState.value = navState.value.copy(showUpdateDialog = false)
+    }
+
+    fun dismissUpdateBanner() {
+        navState.value = navState.value.copy(updateBannerDismissed = true)
+    }
+
+    fun checkForUpdates(manual: Boolean, openDialogIfAvailable: Boolean = manual) {
+        if (navState.value.updateChecking) return
+        navState.value = navState.value.copy(
+            updateChecking = true,
+            updateStatus = if (manual) "Checking GitHub…" else navState.value.updateStatus
+        )
+        viewModelScope.launch {
+            val result = UpdateChecker.checkLatest()
+            val now = System.currentTimeMillis()
+            if (result !is UpdateChecker.CheckResult.Error) {
+                repo.updateState { it.copy(lastUpdateCheckAt = now) }
+            }
+            when (result) {
+                is UpdateChecker.CheckResult.UpdateAvailable -> {
+                    val release = result.release
+                    navState.value = navState.value.copy(
+                        updateChecking = false,
+                        availableUpdate = release,
+                        updateStatus = "Update available: v${release.version}",
+                        updateBannerDismissed = false,
+                        showUpdateDialog = if (openDialogIfAvailable) true else navState.value.showUpdateDialog
+                    )
+                    val lastNotified = repo.getState().lastNotifiedVersion
+                    if (!manual && release.version != lastNotified) {
+                        UpdateChecker.showUpdateNotification(getApplication(), release)
+                        repo.updateState { it.copy(lastNotifiedVersion = release.version) }
+                    }
+                }
+                UpdateChecker.CheckResult.UpToDate -> {
+                    navState.value = navState.value.copy(
+                        updateChecking = false,
+                        availableUpdate = null,
+                        showUpdateDialog = false,
+                        updateStatus = "You're up to date"
+                    )
+                }
+                is UpdateChecker.CheckResult.Error -> {
+                    navState.value = navState.value.copy(
+                        updateChecking = false,
+                        updateStatus = if (manual) result.message else navState.value.updateStatus
+                    )
+                }
+            }
+        }
     }
 
     fun setAppTheme(mode: AppThemeMode) {

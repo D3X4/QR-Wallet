@@ -2,5 +2,6 @@
 <paths>
     <cache-path name="shared_qr" path="shared_qr/" />
     <cache-path name="camera_tmp" path="camera_tmp/" />
+    <cache-path name="updates" path="updates/" />
     <files-path name="qr_images" path="images/" />
 </paths>

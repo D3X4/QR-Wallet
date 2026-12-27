@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,9 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -46,13 +51,22 @@ import androidx.compose.ui.unit.dp
 import io.github.d3x4.qrwallet.BuildConfig
 import io.github.d3x4.qrwallet.R
 import io.github.d3x4.qrwallet.data.AppThemeMode
+import io.github.d3x4.qrwallet.data.UpdateFrequency
 import io.github.d3x4.qrwallet.ui.theme.BrandTealDeep
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun InfoScreen(
     appTheme: AppThemeMode,
+    updateFrequency: UpdateFrequency,
+    lastUpdateCheckAt: Long,
+    updateChecking: Boolean,
+    updateStatus: String?,
+    availableUpdateVersion: String?,
     onAppThemeChange: (AppThemeMode) -> Unit,
+    onUpdateFrequencyChange: (UpdateFrequency) -> Unit,
+    onCheckUpdates: () -> Unit,
+    onOpenUpdate: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -139,6 +153,88 @@ fun InfoScreen(
                                 onClick = { onAppThemeChange(mode) },
                                 label = { Text(mode.label) }
                             )
+                        }
+                    }
+                }
+            }
+
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "App updates",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = buildString {
+                            append("Current: v${BuildConfig.VERSION_NAME}")
+                            if (!updateStatus.isNullOrBlank()) {
+                                append(" · $updateStatus")
+                            } else if (lastUpdateCheckAt > 0L) {
+                                val mins = ((System.currentTimeMillis() - lastUpdateCheckAt).coerceAtLeast(0L) / 60_000L)
+                                append(
+                                    when {
+                                        mins < 1L -> " · Checked just now"
+                                        mins < 60L -> " · Checked ${mins}m ago"
+                                        mins < 1_440L -> " · Checked ${mins / 60L}h ago"
+                                        else -> " · Checked ${mins / 1_440L}d ago"
+                                    }
+                                )
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (availableUpdateVersion != null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                    Text(
+                        text = "Check frequency",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        UpdateFrequency.entries.forEach { freq ->
+                            FilterChip(
+                                selected = updateFrequency == freq,
+                                onClick = { onUpdateFrequencyChange(freq) },
+                                label = { Text(freq.label) }
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FilledTonalButton(
+                            onClick = onCheckUpdates,
+                            enabled = !updateChecking
+                        ) {
+                            if (updateChecking) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("Checking…")
+                            } else {
+                                Text("Check now")
+                            }
+                        }
+                        if (availableUpdateVersion != null) {
+                            Button(onClick = onOpenUpdate) {
+                                Text("Update to v$availableUpdateVersion")
+                            }
                         }
                     }
                 }

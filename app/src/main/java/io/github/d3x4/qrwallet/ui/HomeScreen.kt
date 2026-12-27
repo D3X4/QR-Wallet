@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
@@ -44,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -68,6 +70,8 @@ import androidx.compose.ui.unit.dp
 import io.github.d3x4.qrwallet.R
 import io.github.d3x4.qrwallet.data.QrItem
 import io.github.d3x4.qrwallet.data.QrType
+import io.github.d3x4.qrwallet.ui.theme.AmberAccent
+import io.github.d3x4.qrwallet.ui.theme.AmberOnAccent
 import io.github.d3x4.qrwallet.ui.theme.BrandTealDeep
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,6 +93,8 @@ fun HomeScreen(
     onSavePng: (QrItem) -> Unit,
     onPinWidget: (QrItem) -> Unit,
     onDelete: (QrItem) -> Unit,
+    onOpenUpdate: () -> Unit,
+    onDismissUpdateBanner: () -> Unit,
     onOpenRecycleBin: () -> Unit,
     onOpenInfo: () -> Unit
 ) {
@@ -183,6 +189,49 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val update = state.availableUpdate
+            if (update != null && !state.updateBannerDismissed) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "update_banner") {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = AmberAccent,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Update available · v${update.version}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AmberOnAccent
+                                )
+                                Text(
+                                    text = "Tap Update to download & install",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AmberOnAccent.copy(alpha = 0.8f)
+                                )
+                            }
+                            androidx.compose.material3.TextButton(onClick = onOpenUpdate) {
+                                Text("Update", fontWeight = FontWeight.Bold, color = AmberOnAccent)
+                            }
+                            IconButton(onClick = onDismissUpdateBanner, modifier = Modifier.size(32.dp)) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Dismiss",
+                                    tint = AmberOnAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item(span = { GridItemSpan(maxLineSpan) }, key = "search_and_chips") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(

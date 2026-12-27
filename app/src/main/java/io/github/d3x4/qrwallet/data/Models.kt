@@ -151,11 +151,27 @@ data class QrItem(
 }
 
 @Serializable
+enum class UpdateFrequency(val label: String, val intervalMs: Long?) {
+    DAILY("Daily", 24L * 60L * 60L * 1000L),
+    WEEKLY("Weekly", 7L * 24L * 60L * 60L * 1000L),
+    MONTHLY("Monthly", 30L * 24L * 60L * 60L * 1000L),
+    MANUAL("Manual only", null);
+
+    fun isDue(lastCheckAt: Long, now: Long): Boolean {
+        val interval = intervalMs ?: return false
+        return lastCheckAt <= 0L || (now - lastCheckAt) >= interval
+    }
+}
+
+@Serializable
 data class WalletState(
     val items: List<QrItem> = emptyList(),
     val trash: List<TrashedQrItem> = emptyList(),
     val trashRetention: TrashRetention = TrashRetention.DAYS_30,
-    val appTheme: AppThemeMode = AppThemeMode.SYSTEM
+    val appTheme: AppThemeMode = AppThemeMode.SYSTEM,
+    val updateFrequency: UpdateFrequency = UpdateFrequency.DAILY,
+    val lastUpdateCheckAt: Long = 0L,
+    val lastNotifiedVersion: String = ""
 )
 
 object MetaKeys {

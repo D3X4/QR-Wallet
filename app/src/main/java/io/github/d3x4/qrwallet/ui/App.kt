@@ -1,6 +1,7 @@
 package io.github.d3x4.qrwallet.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -34,6 +35,7 @@ import io.github.d3x4.qrwallet.data.PayloadBuilder
 import io.github.d3x4.qrwallet.data.QrIcon
 import io.github.d3x4.qrwallet.data.QrItem
 import io.github.d3x4.qrwallet.data.ScannedQr
+import io.github.d3x4.qrwallet.data.UpdateFrequency
 import io.github.d3x4.qrwallet.qr.QrExporter
 import io.github.d3x4.qrwallet.qr.QrImageDecoder
 import io.github.d3x4.qrwallet.widget.QrWidgetUpdater
@@ -45,6 +47,29 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    // Ask once for notification permission on Android 13+ so background update alerts work
+    LaunchedEffect(state.isLoaded, state.updateFrequency) {
+        if (state.isLoaded &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            state.updateFrequency != UpdateFrequency.MANUAL
+        ) {
+            val prefs = context.getSharedPreferences("qr_wallet_prefs", Context.MODE_PRIVATE)
+            val alreadyAsked = prefs.getBoolean("asked_notif_perm", false)
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!alreadyAsked && !granted) {
+                prefs.edit().putBoolean("asked_notif_perm", true).apply()
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     // Needed only on API 24-28 for legacy gallery saves
     var pendingSave by remember { mutableStateOf<Pair<QrItem, String>?>(null) }
@@ -282,6 +307,8 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
                 onSavePng = { item -> requestSavePng(item, item.payload) },
                 onPinWidget = ::requestPin,
                 onDelete = ::deleteWithUndo,
+                onOpenUpdate = viewModel::openUpdateDialog,
+                onDismissUpdateBanner = viewModel::dismissUpdateBanner,
                 onOpenRecycleBin = viewModel::openRecycleBin,
                 onOpenInfo = viewModel::openInfo
             )
@@ -368,8 +395,36 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
         AppScreen.Info -> {
             InfoScreen(
                 appTheme = state.appTheme,
+                updateFrequency = state.updateFrequency,
+                lastUpdateCheckAt = state.lastUpdateCheckAt,
+                updateChecking = state.updateChecking,
+                updateStatus = state.updateStatus,
+                availableUpdateVersion = state.availableUpdate?.version,
                 onAppThemeChange = viewModel::setAppTheme,
+                onUpdateFrequencyChange = { freq ->
+                    viewModel.setUpdateFrequency(freq)
+                    if (freq != UpdateFrequency.MANUAL &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
+                onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
+                onOpenUpdate = viewModel::openUpdateDialog,
                 onBack = viewModel::goHome
+            )
+        }
+    }
+
+    if (state.showUpdateDialog) {
+        state.availableUpdate?.let { release ->
+            UpdateDialog(
+                release = release,
+                onDismiss = viewModel::dismissUpdateDialog
             )
         }
     }

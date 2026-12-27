@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-0E5E73" />
+  <img alt="Version" src="https://img.shields.io/badge/version-1.2.0-0E5E73" />
   <img alt="Android" src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024--35)-3DDC84" />
   <img alt="APK Size" src="https://img.shields.io/badge/universal%20APK-~2.4%20MB-FFC107" />
   <img alt="Offline First" src="https://img.shields.io/badge/privacy-100%25%20offline-06303B" />
@@ -73,6 +73,12 @@ Pick what your QR is **For** and enter only the essentials:
 - Choose how long deleted QRs stay in the Recycle Bin: **`15 days`**, **`30 days`**, **`6 months`**, or **`Forever`**.
 - **Restore selected QRs** (multi-select checkboxes + `Select all`), **Restore 1-tap**, **Delete permanently**, or **Empty bin** anytime. Orphaned image files are cleaned up safely only when no other QR references them.
 
+### Automatic GitHub Updates
+- Checks `D3X4/QR-Wallet` GitHub Releases automatically using zero extra dependencies (`HttpURLConnection` + `JobScheduler`).
+- Choose how often to check inside **Info → App updates**: **`Daily`** (default), **`Weekly`**, **`Monthly`**, or **`Manual only`**.
+- Sends an Android notification when a newer release is published (never nags twice for the same version).
+- Shows an in-app **Update** banner + changelog dialog with **live download progress** and direct Android **APK install prompt** (`REQUEST_INSTALL_PACKAGES`).
+
 ### Everyday Actions
 - **Full-screen display** with automatic maximum screen brightness for fast scanning.
 - **One-tap copy** on QR payloads.
@@ -88,6 +94,7 @@ Pick what your QR is **For** and enter only the essentials:
 | Language & UI | Kotlin, Jetpack Compose, Material 3 (Material You) |
 | Widgets | Jetpack Glance (`glance-appwidget`, `glance-material3`) |
 | QR Engine & Scanner | ZXing core (`com.google.zxing:core`) + Android `camera2` |
+| Updates | GitHub Releases API (`HttpURLConnection` + `JobScheduler` + `FileProvider` installer) |
 | Storage | DataStore Preferences + `kotlinx-serialization` JSON |
 | Media | `PickVisualMedia`, `TakePicture`, `ExifInterface`, in-house square cropper |
 | Architecture | Single-module, single-Activity (`MainActivity` + widget activities), `ViewModel` + `StateFlow` |
@@ -131,8 +138,9 @@ Unit tests (`testDebugUnitTest`):
 
 ## Privacy
 
-- **100% offline** — your QR codes, notes, contacts, and images never leave your device.
+- **Offline-first** — your QR codes, notes, contacts, and images never leave your device.
 - No analytics, no ads, no accounts, and no cloud sync.
+- The only network request is the optional GitHub Releases update check (which you can switch to **Manual only** anytime in **Info → App updates**).
 - Camera permission is only requested when you open the built-in scanner or take a photo for an Image QR.
 
 ## Author

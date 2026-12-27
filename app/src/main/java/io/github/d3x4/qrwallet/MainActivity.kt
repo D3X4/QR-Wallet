@@ -12,6 +12,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import io.github.d3x4.qrwallet.ui.QrWalletApp
 import io.github.d3x4.qrwallet.ui.QrWalletViewModel
 import io.github.d3x4.qrwallet.ui.theme.QrWalletTheme
+import io.github.d3x4.qrwallet.update.UpdateChecker
 import io.github.d3x4.qrwallet.widget.QrWidgetKeys
 
 class MainActivity : ComponentActivity() {
@@ -39,7 +40,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDeepLink(intent: Intent?) {
-        val qrId = intent?.getStringExtra(QrWidgetKeys.EXTRA_QR_ID) ?: return
+        if (intent == null) return
+        if (intent.getBooleanExtra(UpdateChecker.EXTRA_OPEN_UPDATE, false)) {
+            intent.removeExtra(UpdateChecker.EXTRA_OPEN_UPDATE)
+            viewModel.checkForUpdates(manual = true, openDialogIfAvailable = true)
+            return
+        }
+        val qrId = intent.getStringExtra(QrWidgetKeys.EXTRA_QR_ID) ?: return
         val amount = intent.getStringExtra(QrWidgetKeys.EXTRA_AMOUNT)
         viewModel.openQrById(qrId, amount)
         intent.removeExtra(QrWidgetKeys.EXTRA_QR_ID)
