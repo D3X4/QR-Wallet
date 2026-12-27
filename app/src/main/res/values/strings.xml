@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">QR Wallet</string>
+    <string name="widget_label">QR Code</string>
+    <string name="widget_description">Pin a saved QR code to your home screen</string>
+    <string name="widget_config_title">Choose QR for widget</string>
+    <string name="github_url">https://github.com/D3X4</string>
+</resources>

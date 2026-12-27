@@ -1,0 +1,190 @@
+package io.github.d3x4.qrwallet.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class QrType(val label: String) {
+    UPI("UPI"),
+    SOCIAL("Social"),
+    CONTACT("Contact"),
+    LOCATION("Location"),
+    LINK("Link"),
+    TEXT("Text"),
+    IMAGE("Image QR")
+}
+
+@Serializable
+enum class SocialPlatform(
+    val label: String,
+    val iconKey: String,
+    val inputTitle: String,
+    val placeholder: String,
+    val baseUrl: String
+) {
+    WHATSAPP("WhatsApp", "whatsapp", "Number *", "98765 43210", "https://wa.me/"),
+    INSTAGRAM("Instagram", "instagram", "Instagram *", "username", "https://instagram.com/"),
+    FACEBOOK("Facebook", "facebook", "Facebook *", "username or page link", "https://facebook.com/"),
+    X("X", "x", "X (Twitter) *", "handle", "https://x.com/"),
+    YOUTUBE("YouTube", "youtube", "YouTube *", "@channel or link", "https://youtube.com/@"),
+    TELEGRAM("Telegram", "telegram", "Telegram *", "username", "https://t.me/"),
+    LINKEDIN("LinkedIn", "linkedin", "LinkedIn *", "username or profile link", "https://linkedin.com/in/"),
+    SNAPCHAT("Snapchat", "snapchat", "Snapchat *", "username", "https://snapchat.com/add/"),
+    DISCORD("Discord", "discord", "Discord *", "invite code or link", "https://discord.gg/"),
+    GITHUB("GitHub", "github", "GitHub *", "username", "https://github.com/"),
+    REDDIT("Reddit", "reddit", "Reddit *", "username or link", "https://reddit.com/u/");
+
+    companion object {
+        fun fromKey(key: String?): SocialPlatform =
+            entries.firstOrNull { it.name.equals(key, ignoreCase = true) || it.iconKey.equals(key, ignoreCase = true) }
+                ?: WHATSAPP
+    }
+}
+
+@Serializable
+enum class QrTheme(val label: String, val fgArgb: Int, val bgArgb: Int) {
+    CLASSIC("Classic", 0xFF000000.toInt(), 0xFFFFFFFF.toInt()),
+    MIDNIGHT("Midnight", 0xFF67E8F9.toInt(), 0xFF06303B.toInt()),
+    OCEAN("Ocean", 0xFF083344.toInt(), 0xFFE0F7FA.toInt()),
+    FOREST("Forest", 0xFF0A3622.toInt(), 0xFFE8F5E9.toInt()),
+    AMBER("Amber", 0xFF1F1400.toInt(), 0xFFFFF3CD.toInt()),
+    ROSE("Rose", 0xFF4A0E24.toInt(), 0xFFFCE7F3.toInt())
+}
+
+@Serializable
+enum class QrIconKind {
+    NONE, PRESET, EMOJI, IMAGE
+}
+
+@Serializable
+data class QrIcon(
+    val kind: QrIconKind = QrIconKind.NONE,
+    val value: String = ""
+) {
+    val isActive: Boolean
+        get() = kind != QrIconKind.NONE && value.isNotBlank()
+
+    companion object {
+        val NONE = QrIcon(QrIconKind.NONE, "")
+        val PRESET_KEYS = listOf(
+            "upi", "contact", "location", "link", "text",
+            "whatsapp", "instagram", "facebook", "x", "youtube",
+            "telegram", "linkedin", "snapchat", "discord", "github", "reddit"
+        )
+        val EMOJI_PRESETS = listOf("💳", "☕", "🏪", "🏠", "📱", "📍", "🔗", "⭐", "🎁", "🧾", "💬", "📸")
+
+        fun defaultFor(type: QrType, social: SocialPlatform? = null): QrIcon = when (type) {
+            QrType.SOCIAL -> QrIcon(QrIconKind.PRESET, (social ?: SocialPlatform.WHATSAPP).iconKey)
+            else -> NONE
+        }
+    }
+}
+
+@Serializable
+enum class AppThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark")
+}
+
+@Serializable
+enum class TrashRetention(val label: String, val durationMs: Long?) {
+    DAYS_15("15 days", 15L * 24L * 60L * 60L * 1000L),
+    DAYS_30("30 days", 30L * 24L * 60L * 60L * 1000L),
+    MONTHS_6("6 months", 180L * 24L * 60L * 60L * 1000L),
+    FOREVER("Forever", null);
+
+    fun isExpired(deletedAt: Long, now: Long): Boolean {
+        val limit = durationMs ?: return false
+        return (now - deletedAt) >= limit
+    }
+
+    fun daysLeft(deletedAt: Long, now: Long): Int? {
+        val limit = durationMs ?: return null
+        val remaining = (limit - (now - deletedAt)).coerceAtLeast(0L)
+        return ((remaining + DAY_MS - 1L) / DAY_MS).toInt()
+    }
+
+    companion object {
+        const val DAY_MS = 24L * 60L * 60L * 1000L
+    }
+}
+
+@Serializable
+data class TrashedQrItem(
+    val item: QrItem,
+    val deletedAt: Long,
+    val originalIndex: Int = 0
+)
+
+@Serializable
+data class QrItem(
+    val id: String,
+    val name: String,
+    val type: QrType,
+    val payload: String,
+    val createdAt: Long,
+    val meta: Map<String, String> = emptyMap(),
+    val theme: QrTheme = QrTheme.CLASSIC,
+    val icon: QrIcon = QrIcon.NONE,
+    val imagePath: String? = null
+) {
+    val isImageQr: Boolean
+        get() = type == QrType.IMAGE
+
+    val socialPlatform: SocialPlatform?
+        get() = if (type == QrType.SOCIAL) {
+            SocialPlatform.fromKey(meta[MetaKeys.SOCIAL_PLATFORM])
+        } else null
+
+    /** Concise label shown on cards, detail header, and widgets (e.g. "Instagram", "UPI"). */
+    val displayLabel: String
+        get() = socialPlatform?.label ?: type.label
+
+    /** True when this UPI QR carries a cryptographic `sign=` parameter (amount must not be edited). */
+    val isSignedUpi: Boolean
+        get() = type == QrType.UPI && PayloadBuilder.hasUpiSignature(payload)
+
+    /** True when this is an unsigned UPI QR saved without a fixed amount (prompts on tap). */
+    val isDynamicUpi: Boolean
+        get() = type == QrType.UPI && !isSignedUpi &&
+            meta[MetaKeys.UPI_FIXED] != "true" && meta[MetaKeys.UPI_AMOUNT].isNullOrBlank()
+}
+
+@Serializable
+data class WalletState(
+    val items: List<QrItem> = emptyList(),
+    val trash: List<TrashedQrItem> = emptyList(),
+    val trashRetention: TrashRetention = TrashRetention.DAYS_30,
+    val appTheme: AppThemeMode = AppThemeMode.SYSTEM
+)
+
+object MetaKeys {
+    const val UPI_ID = "pa"
+    const val UPI_NAME = "pn"
+    const val UPI_AMOUNT = "am"
+    const val UPI_NOTE = "tn"
+    const val UPI_FIXED = "fixed"
+
+    const val CONTACT_NAME = "fn"
+    const val CONTACT_ISO = "tel_iso"
+    const val CONTACT_CC = "tel_cc"
+    const val CONTACT_PHONE = "tel"
+    const val CONTACT_EMAIL = "email"
+    const val CONTACT_ORG = "org"
+
+    const val LOC_MODE = "mode" // "link" | "coords"
+    const val LOC_LINK = "url"
+    const val LOC_LAT = "lat"
+    const val LOC_LNG = "lng"
+
+    const val SOCIAL_PLATFORM = "platform"
+    const val SOCIAL_HANDLE = "handle"
+
+    const val WA_ISO = "wa_iso"
+    const val WA_CC = "wa_cc"
+    const val WA_PHONE = "phone"
+    const val WA_MESSAGE = "msg"
+
+    const val LINK_URL = "url"
+    const val TEXT_BODY = "text"
+}

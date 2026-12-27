@@ -1,0 +1,18 @@
+# Gradle & IDE
+.gradle/
+.kotlin/
+.idea/
+*.iml
+build/
+app/build/
+local.properties
+
+# Keystores & secrets
+*.jks
+*.keystore
+signing.properties
+google-services.json
+
+# OS
+.DS_Store
+Thumbs.db
