@@ -10,12 +10,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,7 +42,18 @@ import io.github.d3x4.qrwallet.data.UpdateFrequency
 import io.github.d3x4.qrwallet.qr.QrExporter
 import io.github.d3x4.qrwallet.qr.QrImageDecoder
 import io.github.d3x4.qrwallet.widget.QrWidgetUpdater
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+private data class ScannedSnackbarVisuals(
+    override val message: String,
+    val onEdit: () -> Unit,
+    val onUndo: () -> Unit
+) : SnackbarVisuals {
+    override val actionLabel: String = "UNDO"
+    override val withDismissAction: Boolean = false
+    override val duration: SnackbarDuration = SnackbarDuration.Long
+}
 
 @Composable
 fun QrWalletApp(viewModel: QrWalletViewModel) {
@@ -78,32 +92,27 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
     var duplicateCandidate by remember { mutableStateOf<ScannedQr?>(null) }
     var renamingItem by remember { mutableStateOf<QrItem?>(null) }
     var renameText by remember { mutableStateOf("") }
-    var lastAddedItem by remember { mutableStateOf<QrItem?>(null) }
-    var lastDeletedItem by remember { mutableStateOf<QrItem?>(null) }
+    var snackbarJob by remember { mutableStateOf<Job?>(null) }
 
     fun showMessage(message: String) {
-        lastAddedItem = null
-        lastDeletedItem = null
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
+        snackbarJob?.cancel()
+        snackbarJob = scope.launch {
             snackbarHostState.showSnackbar(message)
         }
     }
 
     fun commitScannedQr(scanned: ScannedQr) {
         val added = viewModel.addScannedQr(scanned)
-        lastDeletedItem = null
-        lastAddedItem = added
         viewModel.goHome()
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            val res = snackbarHostState.showSnackbar(
-                message = "Added ${added.name}",
-                duration = SnackbarDuration.Long
+        snackbarJob?.cancel()
+        snackbarJob = scope.launch {
+            snackbarHostState.showSnackbar(
+                ScannedSnackbarVisuals(
+                    message = "Added ${added.name}",
+                    onEdit = { viewModel.openEdit(added) },
+                    onUndo = { viewModel.deleteItem(added) }
+                )
             )
-            if (res == SnackbarResult.Dismissed && lastAddedItem?.id == added.id) {
-                lastAddedItem = null
-            }
         }
     }
 
@@ -138,7 +147,6 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
     }
 
     fun performSave(item: QrItem, payload: String) {
-        lastAddedItem = null
         scope.launch {
             val result = QrExporter.saveToGallery(
                 context = context,
@@ -149,10 +157,7 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
                 icon = if (item.isImageQr) QrIcon.NONE else item.icon,
                 imagePath = item.imagePath
             )
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(
-                result.getOrElse { it.message ?: "Could not save QR image" }
-            )
+            showMessage(result.getOrElse { it.message ?: "Could not save QR image" })
         }
     }
 
@@ -205,75 +210,57 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
     }
 
     fun deleteWithUndo(item: QrItem) {
-        lastAddedItem = null
-        lastDeletedItem = item
         viewModel.deleteItem(item)
-        val msg = "Moved \"${item.name}\" to Recycle Bin"
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            val res = snackbarHostState.showSnackbar(
-                message = msg,
+        snackbarJob?.cancel()
+        snackbarJob = scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = "Moved \"${item.name}\" to Recycle Bin",
+                actionLabel = "UNDO",
                 duration = SnackbarDuration.Long
             )
-            if (res == SnackbarResult.Dismissed && lastDeletedItem?.id == item.id) {
-                lastDeletedItem = null
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.restoreFromTrash(listOf(item.id))
             }
         }
     }
 
     val sharedSnackbarHost: @Composable () -> Unit = {
         SnackbarHost(snackbarHostState) { data ->
-            val added = lastAddedItem
-            val deleted = lastDeletedItem
-            when {
-                added != null && data.visuals.message == "Added ${added.name}" -> {
-                    Snackbar(
-                        modifier = Modifier.padding(12.dp),
-                        action = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(
-                                    onClick = {
-                                        lastAddedItem = null
-                                        data.dismiss()
-                                        viewModel.openEdit(added)
-                                    }
-                                ) {
-                                    Text("EDIT")
-                                }
-                                TextButton(
-                                    onClick = {
-                                        lastAddedItem = null
-                                        data.dismiss()
-                                        viewModel.deleteItem(added)
-                                    }
-                                ) {
-                                    Text("UNDO")
-                                }
-                            }
-                        }
-                    ) {
-                        Text(data.visuals.message)
-                    }
-                }
-                deleted != null && data.visuals.message == "Moved \"${deleted.name}\" to Recycle Bin" -> {
-                    Snackbar(
-                        modifier = Modifier.padding(12.dp),
-                        action = {
+            val visuals = data.visuals
+            if (visuals is ScannedSnackbarVisuals) {
+                Snackbar(
+                    modifier = Modifier.padding(12.dp),
+                    action = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(
                                 onClick = {
-                                    lastDeletedItem = null
                                     data.dismiss()
-                                    viewModel.restoreFromTrash(listOf(deleted.id))
-                                }
+                                    visuals.onEdit()
+                                },
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = SnackbarDefaults.actionColor
+                                )
+                            ) {
+                                Text("EDIT")
+                            }
+                            TextButton(
+                                onClick = {
+                                    data.performAction()
+                                    visuals.onUndo()
+                                },
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = SnackbarDefaults.actionColor
+                                )
                             ) {
                                 Text("UNDO")
                             }
                         }
-                    ) {
-                        Text(data.visuals.message)
                     }
+                ) {
+                    Text(visuals.message)
                 }
-                else -> Snackbar(snackbarData = data)
+            } else {
+                Snackbar(snackbarData = data)
             }
         }
     }
@@ -371,10 +358,7 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
                 snackbarHost = sharedSnackbarHost,
                 onRetentionChange = { retention ->
                     viewModel.setTrashRetention(retention)
-                    showMessage(
-                        if (retention.durationMs == null) "Keeping deleted QRs forever"
-                        else "Auto-delete set to ${retention.label}"
-                    )
+                    showMessage("Auto-delete set to ${retention.label}")
                 },
                 onRestoreSelected = { ids ->
                     viewModel.restoreFromTrash(ids)

@@ -47,10 +47,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxDefaults
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -63,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -178,6 +180,8 @@ fun HomeScreen(
         if (!state.isLoaded) return@Scaffold
 
         val filtered = state.filteredItems
+        val density = LocalDensity.current
+        val positionalThreshold = SwipeToDismissBoxDefaults.positionalThreshold
 
         LazyVerticalGrid(
             state = gridState,
@@ -307,7 +311,15 @@ fun HomeScreen(
                 }
             } else {
                 items(filtered, key = { it.id }) { item ->
-                    val dismissState = rememberSwipeToDismissBoxState()
+                    // Non-saveable state: LazyVerticalGrid's SaveableStateHolder would otherwise
+                    // persist EndToStart across delete + Undo and immediately re-delete the item.
+                    val dismissState = remember(item.id, density) {
+                        SwipeToDismissBoxState(
+                            initialValue = SwipeToDismissBoxValue.Settled,
+                            density = density,
+                            positionalThreshold = positionalThreshold
+                        )
+                    }
                     val currentOnDelete by rememberUpdatedState(onDelete)
                     var deleteDispatched by remember(item.id) { mutableStateOf(false) }
                     LaunchedEffect(dismissState.currentValue, item.id) {

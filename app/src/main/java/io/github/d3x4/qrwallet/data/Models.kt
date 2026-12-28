@@ -87,20 +87,20 @@ enum class AppThemeMode(val label: String) {
 }
 
 @Serializable
-enum class TrashRetention(val label: String, val durationMs: Long?) {
-    DAYS_15("15 days", 15L * 24L * 60L * 60L * 1000L),
-    DAYS_30("30 days", 30L * 24L * 60L * 60L * 1000L),
-    MONTHS_6("6 months", 180L * 24L * 60L * 60L * 1000L),
-    FOREVER("Forever", null);
+enum class TrashRetention(val label: String, val shortLabel: String, val days: Int) {
+    DAYS_15("15 days", "15d", 15),
+    DAYS_30("30 days", "30d", 30),
+    MONTHS_6("6 months", "6m", 180),
+    YEAR_1("1 year", "1y", 365);
 
-    fun isExpired(deletedAt: Long, now: Long): Boolean {
-        val limit = durationMs ?: return false
-        return (now - deletedAt) >= limit
-    }
+    val durationMs: Long
+        get() = days.toLong() * DAY_MS
 
-    fun daysLeft(deletedAt: Long, now: Long): Int? {
-        val limit = durationMs ?: return null
-        val remaining = (limit - (now - deletedAt)).coerceAtLeast(0L)
+    fun isExpired(deletedAt: Long, now: Long): Boolean =
+        (now - deletedAt) >= durationMs
+
+    fun daysLeft(deletedAt: Long, now: Long): Int {
+        val remaining = (durationMs - (now - deletedAt)).coerceAtLeast(0L)
         return ((remaining + DAY_MS - 1L) / DAY_MS).toInt()
     }
 
@@ -167,7 +167,7 @@ enum class UpdateFrequency(val label: String, val intervalMs: Long?) {
 data class WalletState(
     val items: List<QrItem> = emptyList(),
     val trash: List<TrashedQrItem> = emptyList(),
-    val trashRetention: TrashRetention = TrashRetention.DAYS_30,
+    val trashRetention: TrashRetention = TrashRetention.DAYS_15,
     val appTheme: AppThemeMode = AppThemeMode.SYSTEM,
     val updateFrequency: UpdateFrequency = UpdateFrequency.DAILY,
     val lastUpdateCheckAt: Long = 0L,

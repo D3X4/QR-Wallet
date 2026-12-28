@@ -289,7 +289,7 @@ fun InfoScreen(
                     StepRow(
                         number = "6",
                         title = "Delete, undo & Recycle Bin",
-                        body = "Swipe a QR card left or choose Delete from its menu. Tap Undo to restore right away, or open the Recycle Bin from the top bar to restore selected QRs, empty the bin, or set auto-delete (15 days, 30 days, 6 months, or Forever)."
+                        body = "Swipe a QR card left or choose Delete from its menu. Tap Undo to restore right away, or open the Recycle Bin from the top bar to restore selected QRs, empty the bin, or set auto-delete (15 days, 30 days, 6 months, or 1 year)."
                     )
                 }
             }

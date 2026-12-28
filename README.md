@@ -70,7 +70,7 @@ Pick what your QR is **For** and enter only the essentials:
 ### Recycle Bin & Reliable Undo
 - Swipe left on any card (or tap **Delete** from the menu / full-screen view) to move it to the **Recycle Bin**.
 - Tap **`UNDO`** on the confirmation bar to restore it immediately to its exact original spot.
-- Choose how long deleted QRs stay in the Recycle Bin: **`15 days`**, **`30 days`**, **`6 months`**, or **`Forever`**.
+- Choose how long deleted QRs stay in the Recycle Bin: **`15 days`** (default), **`30 days`**, **`6 months`**, or **`1 year`**.
 - **Restore selected QRs** (multi-select checkboxes + `Select all`), **Restore 1-tap**, **Delete permanently**, or **Empty bin** anytime. Orphaned image files are cleaned up safely only when no other QR references them.
 
 ### Automatic GitHub Updates

@@ -1,38 +1,48 @@
 package io.github.d3x4.qrwallet.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -47,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,7 +68,7 @@ import io.github.d3x4.qrwallet.data.QrIcon
 import io.github.d3x4.qrwallet.data.TrashRetention
 import io.github.d3x4.qrwallet.data.TrashedQrItem
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecycleBinScreen(
     trash: List<TrashedQrItem>,
@@ -72,12 +83,12 @@ fun RecycleBinScreen(
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmEmpty by remember { mutableStateOf(false) }
     var confirmDeleteIds by remember { mutableStateOf<List<String>?>(null) }
+    var showRetentionSheet by remember { mutableStateOf(false) }
     var pendingRetention by remember { mutableStateOf<Pair<TrashRetention, Int>?>(null) }
 
     val selectionMode = selectedIds.isNotEmpty()
-    val now = remember(trash) { System.currentTimeMillis() }
+    val now = remember(trash, retention) { System.currentTimeMillis() }
 
-    // Keep selection in sync if items expire or are deleted
     LaunchedEffect(trash) {
         val validIds = trash.mapTo(HashSet()) { it.item.id }
         val trimmed = selectedIds.intersect(validIds)
@@ -89,6 +100,7 @@ fun RecycleBinScreen(
     }
 
     fun requestRetention(newRetention: TrashRetention) {
+        showRetentionSheet = false
         if (newRetention == retention) return
         val wouldExpire = trash.count { newRetention.isExpired(it.deletedAt, System.currentTimeMillis()) }
         if (wouldExpire > 0) {
@@ -185,58 +197,24 @@ fun RecycleBinScreen(
             }
         }
     ) { padding ->
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 156.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "retention_card") {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Keep deleted QR codes for",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            TrashRetention.entries.forEach { option ->
-                                FilterChip(
-                                    selected = retention == option,
-                                    onClick = { requestRetention(option) },
-                                    label = { Text(option.label) }
-                                )
-                            }
-                        }
-                        Text(
-                            text = if (retention == TrashRetention.FOREVER) {
-                                "Deleted QR codes stay here until you delete them or empty the bin."
-                            } else {
-                                "Items older than ${retention.label} are deleted automatically."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "retention_bar") {
+                RetentionSelectorBar(
+                    retention = retention,
+                    onClick = { showRetentionSheet = true }
+                )
             }
 
             if (trash.isEmpty()) {
-                item(key = "empty_bin") {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "empty_bin") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -258,11 +236,7 @@ fun RecycleBinScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = if (retention == TrashRetention.FOREVER) {
-                                "Deleted QR codes will wait here until you remove them."
-                            } else {
-                                "Deleted QR codes will stay here for ${retention.label}."
-                            },
+                            text = "Deleted QR codes stay here for ${retention.label}.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -270,7 +244,7 @@ fun RecycleBinScreen(
                     }
                 }
             } else {
-                item(key = "hint_row") {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "hint_row") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -290,12 +264,11 @@ fun RecycleBinScreen(
                 }
 
                 items(trash, key = { it.item.id }) { entry ->
-                    val isSelected = entry.item.id in selectedIds
-                    TrashedQrRow(
+                    TrashedQrCard(
                         entry = entry,
                         retention = retention,
                         now = now,
-                        selected = isSelected,
+                        selected = entry.item.id in selectedIds,
                         selectionMode = selectionMode,
                         onToggleSelect = { toggleSelection(entry.item.id) },
                         onRestore = { onRestoreSelected(listOf(entry.item.id)) },
@@ -304,6 +277,14 @@ fun RecycleBinScreen(
                 }
             }
         }
+    }
+
+    if (showRetentionSheet) {
+        RetentionPickerSheet(
+            selected = retention,
+            onSelect = ::requestRetention,
+            onDismiss = { showRetentionSheet = false }
+        )
     }
 
     if (confirmEmpty) {
@@ -387,9 +368,237 @@ fun RecycleBinScreen(
     }
 }
 
+@Composable
+private fun RetentionSelectorBar(
+    retention: TrashRetention,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_schedule),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = "Auto-delete after",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = retention.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Icon(
+                        Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Change time period",
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RetentionPickerSheet(
+    selected: TrashRetention,
+    onSelect: (TrashRetention) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val entries = TrashRetention.entries
+    val selectedIdx = entries.indexOf(selected).coerceAtLeast(0)
+    val trackFraction by animateFloatAsState(
+        targetValue = (selectedIdx + 1).toFloat() / entries.size.toFloat(),
+        animationSpec = spring(dampingRatio = 0.85f),
+        label = "retentionTrack"
+    )
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Auto-delete after",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Choose how long deleted QRs stay before permanent removal.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Minimal connected timeline track with tappable stops
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(trackFraction)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    entries.forEach { option ->
+                        val isSelected = option == selected
+                        Text(
+                            text = option.shortLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { onSelect(option) }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                entries.forEachIndexed { index, option ->
+                    val isSelected = option == selected
+                    // Visual horizon bar scales evenly across the 4 retention choices
+                    val barFraction = (index + 1).toFloat() / entries.size.toFloat()
+                    Surface(
+                        onClick = { onSelect(option) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                            if (option == TrashRetention.DAYS_15) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    }
+                                ) {
+                                    Text(
+                                        text = "Default",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            Box(
+                                modifier = Modifier
+                                    .width(48.dp)
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(barFraction)
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isSelected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                        )
+                                )
+                            }
+                            Box(
+                                modifier = Modifier.size(20.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelected) {
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = "Selected",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TrashedQrRow(
+private fun TrashedQrCard(
     entry: TrashedQrItem,
     retention: TrashRetention,
     now: Long,
@@ -400,20 +609,23 @@ private fun TrashedQrRow(
     onDeleteForever: () -> Unit
 ) {
     val item = entry.item
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
+    val daysLeft = retention.daysLeft(entry.deletedAt, now)
+    val isUrgent = daysLeft <= 3
 
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         border = BorderStroke(
             width = if (selected) 1.5.dp else 1.dp,
             color = if (selected) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
         ),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(
@@ -421,96 +633,136 @@ private fun TrashedQrRow(
                 onLongClick = onToggleSelect
             )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(
-                checked = selected,
-                onCheckedChange = { onToggleSelect() }
-            )
-            Spacer(Modifier.width(4.dp))
-            QrPreviewBox(
-                payload = item.payload,
-                contentDescription = item.name,
-                theme = item.theme,
-                icon = if (item.isImageQr) QrIcon.NONE else item.icon,
-                imagePath = item.imagePath,
-                modifier = Modifier.size(56.dp),
-                targetPx = 180,
-                quietZoneModules = 2
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+        Column(modifier = Modifier.padding(12.dp)) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                QrPreviewBox(
+                    payload = item.payload,
+                    contentDescription = item.name,
+                    theme = item.theme,
+                    icon = if (item.isImageQr) QrIcon.NONE else item.icon,
+                    imagePath = item.imagePath,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f),
+                    targetPx = 280,
+                    quietZoneModules = 2
+                )
+                if (selectionMode) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceContainerLowest
+                            )
+                            .border(
+                                width = 1.5.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outline,
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = "Selected",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Samsung Gallery-style remaining days badge directly below the QR
+            Surface(
+                shape = CircleShape,
+                color = if (isUrgent) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                modifier = Modifier.align(Alignment.CenterHorizontally)
             ) {
                 Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleSmall,
+                    text = formatDaysLeft(daysLeft),
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
+                    color = if (isUrgent) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    QrTypeIcon(
-                        type = item.type,
-                        socialPlatform = item.socialPlatform,
-                        modifier = Modifier.size(13.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = item.displayLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                QrTypeIcon(
+                    type = item.type,
+                    socialPlatform = item.socialPlatform,
+                    modifier = Modifier.size(12.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(4.dp))
                 Text(
-                    text = formatTrashAge(entry.deletedAt, retention, now),
+                    text = item.displayLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-            }
-            if (!selectionMode) {
-                IconButton(onClick = onRestore) {
-                    Icon(
-                        painterResource(R.drawable.ic_restore),
-                        contentDescription = "Restore",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                IconButton(onClick = onDeleteForever) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = "Delete permanently",
-                        tint = MaterialTheme.colorScheme.error
-                    )
+                if (!selectionMode) {
+                    IconButton(
+                        onClick = onRestore,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_restore),
+                            contentDescription = "Restore",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onDeleteForever,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = "Delete permanently",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-private fun formatTrashAge(deletedAt: Long, retention: TrashRetention, now: Long): String {
-    val ageDays = ((now - deletedAt).coerceAtLeast(0L) / TrashRetention.DAY_MS).toInt()
-    val deletedPart = when (ageDays) {
-        0 -> "Deleted today"
-        1 -> "Deleted 1d ago"
-        else -> "Deleted ${ageDays}d ago"
-    }
-    val daysLeft = retention.daysLeft(deletedAt, now) ?: return "$deletedPart · Kept forever"
-    return when (daysLeft) {
-        0 -> "$deletedPart · Expiring soon"
-        1 -> "$deletedPart · 1d left"
-        else -> "$deletedPart · ${daysLeft}d left"
-    }
+private fun formatDaysLeft(daysLeft: Int): String = when (daysLeft) {
+    1 -> "1 day"
+    else -> "$daysLeft days"
 }

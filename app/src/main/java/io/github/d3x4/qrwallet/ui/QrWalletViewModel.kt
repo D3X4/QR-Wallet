@@ -41,7 +41,7 @@ data class UiState(
     val isLoaded: Boolean = false,
     val items: List<QrItem> = emptyList(),
     val trash: List<TrashedQrItem> = emptyList(),
-    val trashRetention: TrashRetention = TrashRetention.DAYS_30,
+    val trashRetention: TrashRetention = TrashRetention.DAYS_15,
     val appTheme: AppThemeMode = AppThemeMode.SYSTEM,
     val updateFrequency: UpdateFrequency = UpdateFrequency.DAILY,
     val lastUpdateCheckAt: Long = 0L,

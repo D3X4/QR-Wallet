@@ -40,10 +40,11 @@ class WalletRepository(private val context: Context) {
 
     private fun decode(raw: String?): WalletState {
         if (raw.isNullOrBlank()) return WalletState()
-        // Seamlessly migrate legacy WHATSAPP / INSTAGRAM top-level types into SOCIAL
+        // Migrate legacy top-level social types and removed FOREVER retention into current enums
         val migrated = raw
             .replace("\"type\":\"WHATSAPP\"", "\"type\":\"SOCIAL\"")
             .replace("\"type\":\"INSTAGRAM\"", "\"type\":\"SOCIAL\"")
+            .replace("\"trashRetention\":\"FOREVER\"", "\"trashRetention\":\"YEAR_1\"")
         return runCatching { json.decodeFromString(WalletState.serializer(), migrated) }
             .getOrDefault(WalletState())
     }
