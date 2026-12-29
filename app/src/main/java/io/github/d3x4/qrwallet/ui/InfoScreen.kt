@@ -20,10 +20,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -40,6 +42,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,12 +64,14 @@ import io.github.d3x4.qrwallet.ui.theme.BrandTealDeep
 @Composable
 fun InfoScreen(
     appTheme: AppThemeMode,
+    quickAmounts: List<String>,
     updateFrequency: UpdateFrequency,
     lastUpdateCheckAt: Long,
     updateChecking: Boolean,
     updateStatus: String?,
     availableUpdateVersion: String?,
     onAppThemeChange: (AppThemeMode) -> Unit,
+    onQuickAmountsChange: (List<String>) -> Unit,
     onUpdateFrequencyChange: (UpdateFrequency) -> Unit,
     onCheckUpdates: () -> Unit,
     onOpenUpdate: () -> Unit,
@@ -71,6 +79,7 @@ fun InfoScreen(
 ) {
     val context = LocalContext.current
     val githubUrl = stringResource(R.string.github_url)
+    var showQuickEditor by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -153,6 +162,62 @@ fun InfoScreen(
                                 onClick = { onAppThemeChange(mode) },
                                 label = { Text(mode.label) }
                             )
+                        }
+                    }
+                }
+            }
+
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Quick amounts",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Presets for dynamic UPI & widget popups",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        FilledTonalButton(onClick = { showQuickEditor = true }) {
+                            Icon(Icons.Default.Edit, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Edit")
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        quickAmounts.forEach { preset ->
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Text(
+                                    text = "₹$preset",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -271,7 +336,7 @@ fun InfoScreen(
                     StepRow(
                         number = "3",
                         title = "Set amount (Dynamic UPI)",
-                        body = "Leave Amount empty when saving a UPI QR. On the full-screen view, tap the amber Set amount button and use quick chips (50 / 100 / 500 / 1000) to regenerate the QR instantly."
+                        body = "Leave Amount empty when saving a UPI QR. On the full-screen view or widget, tap Set amount to use customizable quick chips (${quickAmounts.joinToString(" / ")})."
                     )
                     HorizontalDivider()
                     StepRow(
@@ -360,6 +425,17 @@ fun InfoScreen(
 
             Spacer(Modifier.height(8.dp))
         }
+    }
+
+    if (showQuickEditor) {
+        QuickAmountsDialog(
+            current = quickAmounts,
+            onSave = { updated ->
+                showQuickEditor = false
+                onQuickAmountsChange(updated)
+            },
+            onDismiss = { showQuickEditor = false }
+        )
     }
 }
 

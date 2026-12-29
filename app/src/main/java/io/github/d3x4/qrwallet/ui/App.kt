@@ -319,6 +319,7 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
                 QrDetailScreen(
                     item = item,
                     tempAmount = screen.tempAmount,
+                    quickAmounts = state.quickAmounts,
                     snackbarHost = sharedSnackbarHost,
                     onBack = viewModel::goHome,
                     onEdit = { viewModel.openEdit(item) },
@@ -338,6 +339,10 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
                     onSaveTempAmount = { amt ->
                         viewModel.saveAmountToUpiItem(item, amt)
                         showMessage("Saved ₹$amt to \"${item.name}\"")
+                    },
+                    onQuickAmountsChange = { updated ->
+                        viewModel.setQuickAmounts(updated)
+                        showMessage("Quick amounts updated")
                     }
                 )
             }
@@ -379,12 +384,17 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
         AppScreen.Info -> {
             InfoScreen(
                 appTheme = state.appTheme,
+                quickAmounts = state.quickAmounts,
                 updateFrequency = state.updateFrequency,
                 lastUpdateCheckAt = state.lastUpdateCheckAt,
                 updateChecking = state.updateChecking,
                 updateStatus = state.updateStatus,
                 availableUpdateVersion = state.availableUpdate?.version,
                 onAppThemeChange = viewModel::setAppTheme,
+                onQuickAmountsChange = { updated ->
+                    viewModel.setQuickAmounts(updated)
+                    showMessage("Quick amounts updated")
+                },
                 onUpdateFrequencyChange = { freq ->
                     viewModel.setUpdateFrequency(freq)
                     if (freq != UpdateFrequency.MANUAL &&
@@ -416,6 +426,11 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
     state.dynamicUpiPrompt?.let { promptItem ->
         DynamicUpiAmountSheet(
             item = promptItem,
+            quickAmounts = state.quickAmounts,
+            onQuickAmountsChange = { updated ->
+                viewModel.setQuickAmounts(updated)
+                showMessage("Quick amounts updated")
+            },
             onDismiss = viewModel::dismissDynamicPrompt,
             onShow = { amt -> viewModel.openDetailWithAmount(promptItem, amt) },
             onSave = { amt -> viewModel.saveAmountToUpiItem(promptItem, amt) }

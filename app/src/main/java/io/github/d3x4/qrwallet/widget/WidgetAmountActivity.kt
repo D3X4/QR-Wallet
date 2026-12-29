@@ -13,16 +13,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -46,12 +51,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.d3x4.qrwallet.MainActivity
 import io.github.d3x4.qrwallet.data.PayloadBuilder
+import io.github.d3x4.qrwallet.data.WalletRepository
+import io.github.d3x4.qrwallet.data.WalletState
+import io.github.d3x4.qrwallet.ui.QuickAmountsDialog
 import io.github.d3x4.qrwallet.ui.theme.AmberAccent
 import io.github.d3x4.qrwallet.ui.theme.AmberOnAccent
 import io.github.d3x4.qrwallet.ui.theme.QrWalletTheme
 import kotlinx.coroutines.launch
-
-private val QuickPresets = listOf("50", "100", "500", "1000")
 
 /**
  * Lightweight translucent floating dialog Activity for zero-lag amount entry directly
@@ -89,12 +95,16 @@ class WidgetAmountActivity : ComponentActivity() {
         setContent {
             QrWalletTheme {
                 val scope = rememberCoroutineScope()
+                val repo = remember { WalletRepository(applicationContext) }
                 val focusRequester = remember { FocusRequester() }
                 var amount by remember(appWidgetId, initialAmount) { mutableStateOf(initialAmount) }
                 var error by remember { mutableStateOf<String?>(null) }
+                var quickAmounts by remember { mutableStateOf(WalletState.DEFAULT_QUICK_AMOUNTS) }
+                var showQuickEditor by remember { mutableStateOf(false) }
 
                 LaunchedEffect(Unit) {
                     runCatching { focusRequester.requestFocus() }
+                    quickAmounts = WalletState.sanitizeQuickAmounts(repo.getState().quickAmounts)
                 }
 
                 fun applyAmount(raw: String?) {
@@ -183,12 +193,45 @@ class WidgetAmountActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
                         )
 
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Quick amounts",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { showQuickEditor = true }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.Edit,
+                                    contentDescription = "Customize quick amounts",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "Edit",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+
                         // Single-line pill presets avoid wrapping/clipping on 320 dp or 1.3x font scale
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            QuickPresets.forEach { preset ->
+                            quickAmounts.forEach { preset ->
                                 val selected = amount.trim() == preset
                                 Surface(
                                     shape = CircleShape,
@@ -215,7 +258,8 @@ class WidgetAmountActivity : ComponentActivity() {
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                             color = if (selected) AmberOnAccent else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -268,6 +312,21 @@ class WidgetAmountActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
+
+                if (showQuickEditor) {
+                    QuickAmountsDialog(
+                        current = quickAmounts,
+                        onSave = { updated ->
+                            val clean = WalletState.sanitizeQuickAmounts(updated)
+                            quickAmounts = clean
+                            showQuickEditor = false
+                            scope.launch {
+                                repo.updateState { it.copy(quickAmounts = clean) }
+                            }
+                        },
+                        onDismiss = { showQuickEditor = false }
+                    )
                 }
             }
         }

@@ -20,13 +20,17 @@ import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
+import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
@@ -230,7 +234,8 @@ class QrWidget : GlanceAppWidget() {
                                         Spacer(GlanceModifier.height(8.dp))
                                         AmountPillButton(
                                             amount = effectiveAmount,
-                                            intent = amountIntent
+                                            intent = amountIntent,
+                                            isWide = true
                                         )
                                     } else {
                                         Spacer(GlanceModifier.height(4.dp))
@@ -308,7 +313,8 @@ class QrWidget : GlanceAppWidget() {
                                     Spacer(GlanceModifier.height(5.dp))
                                     AmountPillButton(
                                         amount = effectiveAmount,
-                                        intent = amountIntent
+                                        intent = amountIntent,
+                                        isWide = false
                                     )
                                 }
                             }
@@ -357,27 +363,86 @@ private fun QrPlate(
     }
 }
 
-@Composable
-private fun AmountPillButton(amount: String?, intent: Intent) {
-    Box(
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .height(28.dp)
-            .cornerRadius(14.dp)
-            .background(ColorProvider(WidgetAmberBg))
-            .clickable(actionStartActivity(intent)),
-        contentAlignment = Alignment.Center
+class ClearAmountActionCallback : ActionCallback {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters
     ) {
-        Text(
-            text = if (amount != null) "₹ $amount · Edit" else "₹ Set amount",
-            maxLines = 1,
-            style = TextStyle(
-                color = ColorProvider(WidgetAmberFg),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
+        updateAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId) { prefs ->
+            prefs.toMutablePreferences().apply {
+                remove(QrWidgetKeys.TEMP_AMOUNT)
+            }
+        }
+        QrWidget().update(context, glanceId)
+    }
+}
+
+@Composable
+private fun AmountPillButton(amount: String?, intent: Intent, isWide: Boolean) {
+    if (amount == null) {
+        Box(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .cornerRadius(14.dp)
+                .background(ColorProvider(WidgetAmberBg))
+                .clickable(actionStartActivity(intent)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "₹ Set amount",
+                maxLines = 1,
+                style = TextStyle(
+                    color = ColorProvider(WidgetAmberFg),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
             )
-        )
+        }
+    } else {
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .height(28.dp)
+                    .cornerRadius(14.dp)
+                    .background(ColorProvider(WidgetAmberBg))
+                    .clickable(actionStartActivity(intent)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (isWide) "₹ $amount · Edit" else "₹ $amount",
+                    maxLines = 1,
+                    style = TextStyle(
+                        color = ColorProvider(WidgetAmberFg),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                )
+            }
+            Spacer(GlanceModifier.width(4.dp))
+            Box(
+                modifier = GlanceModifier
+                    .size(28.dp)
+                    .cornerRadius(14.dp)
+                    .background(GlanceTheme.colors.secondaryContainer)
+                    .clickable(actionRunCallback<ClearAmountActionCallback>()),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_reset),
+                    contentDescription = "Clear amount",
+                    colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer),
+                    modifier = GlanceModifier.size(16.dp)
+                )
+            }
+        }
     }
 }
 

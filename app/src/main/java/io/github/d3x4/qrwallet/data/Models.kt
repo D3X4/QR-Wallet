@@ -171,8 +171,25 @@ data class WalletState(
     val appTheme: AppThemeMode = AppThemeMode.SYSTEM,
     val updateFrequency: UpdateFrequency = UpdateFrequency.DAILY,
     val lastUpdateCheckAt: Long = 0L,
-    val lastNotifiedVersion: String = ""
-)
+    val lastNotifiedVersion: String = "",
+    val quickAmounts: List<String> = DEFAULT_QUICK_AMOUNTS
+) {
+    companion object {
+        val DEFAULT_QUICK_AMOUNTS = listOf("50", "100", "500", "1000")
+        const val MAX_QUICK_AMOUNTS = 4
+
+        /** Keeps up to [MAX_QUICK_AMOUNTS] valid, unique positive amounts; falls back to defaults if empty. */
+        fun sanitizeQuickAmounts(raw: List<String>): List<String> {
+            val cleaned = raw.asSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && PayloadBuilder.validateAmount(it, required = true) == null }
+                .distinct()
+                .take(MAX_QUICK_AMOUNTS)
+                .toList()
+            return cleaned.ifEmpty { DEFAULT_QUICK_AMOUNTS }
+        }
+    }
+}
 
 object MetaKeys {
     const val UPI_ID = "pa"

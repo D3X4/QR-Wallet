@@ -23,6 +23,7 @@
     public static ** INSTANCE;
 }
 
-# Glance AppWidget state & receiver classes instantiated by reflection
+# Glance AppWidget state, receiver & action callback classes instantiated by reflection
 -keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { <init>(); }
 -keep class * extends androidx.glance.appwidget.GlanceAppWidget { <init>(); }
+-keep class * implements androidx.glance.appwidget.action.ActionCallback { <init>(); }

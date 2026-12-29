@@ -5,11 +5,11 @@
 <h1 align="center">QR Wallet</h1>
 
 <p align="center">
-  A fast, lightweight, 100% offline Android app to create, customize, scan, organize, and display all your QR codes — complete with adaptive home-screen widgets and a built-in Recycle Bin.
+  A fast, lightweight, 100% offline Android app to create, customize, scan, organize, and display all your QR codes — complete with adaptive home-screen widgets, customizable UPI quick amounts, and a built-in Recycle Bin.
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.2.0-0E5E73" />
+  <img alt="Version" src="https://img.shields.io/badge/version-1.2.2-0E5E73" />
   <img alt="Android" src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024--35)-3DDC84" />
   <img alt="APK Size" src="https://img.shields.io/badge/universal%20APK-~2.4%20MB-FFC107" />
   <img alt="Offline First" src="https://img.shields.io/badge/privacy-100%25%20offline-06303B" />
@@ -23,11 +23,15 @@ Most QR apps are cluttered with ads, trackers, or require an internet connection
 
 ## Screenshots
 
-> _Illustrative UI previews matching v1.1.0 design — replace with live device captures anytime._
+Live captures from **QR Wallet v1.2.2** on Android 14 (1080×2246):
 
-| Home Grid | Full Screen (Set Amount) | Create & Customize | Home-Screen Widgets |
+| Home Grid | Dynamic UPI (Full Screen) | Set Amount Sheet | Create & Customize |
 | :---: | :---: | :---: | :---: |
-| <img src="design/screenshots/home.jpg" alt="Home Screen" width="220" /> | <img src="design/screenshots/detail_dynamic_upi.jpg" alt="Dynamic UPI Detail Screen" width="220" /> | <img src="design/screenshots/create_edit.jpg" alt="Create QR Screen" width="220" /> | <img src="design/screenshots/widgets_and_bin.jpg" alt="Home-Screen Widgets" width="220" /> |
+| <img src="design/screenshots/home.png" alt="Home Grid" width="210" /> | <img src="design/screenshots/detail_dynamic_upi.png" alt="Dynamic UPI Full Screen" width="210" /> | <img src="design/screenshots/set_amount_sheet.png" alt="Dynamic UPI Set Amount Sheet" width="210" /> | <img src="design/screenshots/create_edit.png" alt="Create and Customize QR" width="210" /> |
+
+| Home-Screen Widget + Reset | Widget Amount Popup | Settings & Info |
+| :---: | :---: | :---: |
+| <img src="design/screenshots/widget_home.png" alt="Home-Screen Widget with Reset Button" width="210" /> | <img src="design/screenshots/widget_amount_popup.png" alt="Widget Floating Amount Popup" width="210" /> | <img src="design/screenshots/info_screen.png" alt="Settings and Info Screen" width="210" /> |
 
 ## Features
 
@@ -37,20 +41,22 @@ Pick what your QR is **For** and enter only the essentials:
 - **Social (11 Platforms)** — One unified category for **WhatsApp**, **Instagram**, **Facebook**, **X**, **YouTube**, **Telegram**, **LinkedIn**, **Snapchat**, **Discord**, **GitHub**, and **Reddit**, each with its own minimal official vector icon.
 - **Contact (vCard 3.0)** — Save name, phone number, email, and organization so anyone can add your contact in one scan.
 - **Location** — Paste a Google Maps link or enter latitude/longitude coordinates.
-- **Website / Link** — Automatically adds `https://` when missing.
+- **Website / Link** — Automatically adds `https://` when missing and detects social links with a one-tap switch chip.
 - **Plain Text** — Store Wi-Fi notes, codes, addresses, or any short text.
 - **Image QR (Static)** — Import an existing QR screenshot from your gallery or snap a photo, crop it square with the built-in crop tool, and store it on a crisp white plate (EXIF-aware, saved `≤ 1024 px`).
 
-### Instant Dynamic UPI "Set Amount"
+### Instant Dynamic UPI & Customizable Quick Amounts
 - Leave **Amount** empty when saving a UPI QR to make it **Dynamic**.
-- Tap the highlighted amber **`₹ Set amount`** button (`#FFC107` / `#1F1400`, >10:1 contrast in light & dark mode) on the full-screen view to regenerate the QR instantly with quick chips (`₹50` / `₹100` / `₹500` / `₹1000`).
+- Tap the highlighted amber **`₹ Set amount`** button (`#FFC107` / `#1F1400`, >10:1 contrast in light & dark mode) on the full-screen view to regenerate the QR instantly with live preview.
+- **Customizable Quick Amounts** — Customize 1–4 preset chips (default `₹50`, `₹100`, `₹500`, `₹1000`) with validation, duplicate detection, and one-tap **Reset defaults**. Changes sync instantly across the in-app **Set amount** sheet, the **home-screen widget popup**, and **Info → Quick amounts**.
 - **Signed merchant QRs** (`sign=`) keep their original payload verbatim and lock amount editing so they stay valid.
 - Optionally tap **Save with amount** to lock a temporary amount into the QR.
 
 ### Adaptive Home-Screen Widgets
 - Built with **Jetpack Glance** — resize to **compact square**, **standard card**, or **wide horizontal banner** layouts automatically.
-- Pin multiple independent widgets, each with its own QR and theme.
-- **Enter amount straight from the widget**: Dynamic UPI widgets show an amber **`₹ Set amount`** pill that opens a zero-lag floating keypad popup right over your home screen — no full app wait!
+- Pin multiple independent widgets, each with its own QR and theme (supports both launcher drag-and-drop and in-app **Add to home screen** `requestPinAppWidget`).
+- **Enter amount straight from the widget**: Dynamic UPI widgets show an amber **`₹ Set amount`** pill that opens a zero-lag floating keypad popup right over your home screen — complete with your **customizable quick amounts** and an **Edit** shortcut.
+- **One-tap Reset (Clear Amount) icon**: Whenever a temporary amount is set on a dynamic UPI widget, a compact circular reset arrow appears right beside the amount pill so you can clear the amount and regenerate the base QR instantly without opening the app.
 - Auto-updates whenever a QR is edited, deleted, or restored, and shows a clean **"QR removed"** state when needed.
 - Custom rounded loading & API 31+ picker preview layouts, plus dark-mode-aware widget picker with search.
 
@@ -69,9 +75,10 @@ Pick what your QR is **For** and enter only the essentials:
 
 ### Recycle Bin & Reliable Undo
 - Swipe left on any card (or tap **Delete** from the menu / full-screen view) to move it to the **Recycle Bin**.
-- Tap **`UNDO`** on the confirmation bar to restore it immediately to its exact original spot.
-- Choose how long deleted QRs stay in the Recycle Bin: **`15 days`** (default), **`30 days`**, **`6 months`**, or **`1 year`**.
-- **Restore selected QRs** (multi-select checkboxes + `Select all`), **Restore 1-tap**, **Delete permanently**, or **Empty bin** anytime. Orphaned image files are cleaned up safely only when no other QR references them.
+- Tap **`UNDO`** on the Material 3 snackbar to restore it immediately to its exact original spot — uses non-saveable `SwipeToDismissBoxState` so restored cards never immediately re-delete.
+- **Gallery-style Recycle Bin grid** — Displays deleted QRs in an adaptive 2-column grid with a clear **`xx days`** countdown pill directly below each QR (highlighted when ≤ 3 days remain).
+- **Minimal Timeline Auto-Delete Picker** — Tap **Auto-delete after** to pick **`15 days`** (default), **`30 days`**, **`6 months`**, or **`1 year`** from a compact bottom sheet with an animated stepped timeline track (legacy `Forever` preferences migrate cleanly to `1 year`).
+- **Restore selected QRs** (multi-select tap/long-press + `Select all`), **Restore 1-tap**, **Delete permanently**, or **Empty bin** anytime. Orphaned image files are cleaned up safely only when no other QR references them.
 
 ### Automatic GitHub Updates
 - Checks `D3X4/QR-Wallet` GitHub Releases automatically using zero extra dependencies (`HttpURLConnection` + `JobScheduler`).
@@ -84,6 +91,7 @@ Pick what your QR is **For** and enter only the essentials:
 - **One-tap copy** on QR payloads.
 - **Share PNG** via `FileProvider` or **Save to gallery** (`MediaStore` on Android 10+).
 - **Edit**, **Duplicate**, **Rename** (for Image QRs), and **Add to home screen** shortcut.
+- **Search & Filter** by name, label, or QR type chip on the Home screen.
 
 ---
 
@@ -92,7 +100,7 @@ Pick what your QR is **For** and enter only the essentials:
 | Layer | Technology |
 | --- | --- |
 | Language & UI | Kotlin, Jetpack Compose, Material 3 (Material You) |
-| Widgets | Jetpack Glance (`glance-appwidget`, `glance-material3`) |
+| Widgets | Jetpack Glance (`glance-appwidget`, `glance-material3`, `ActionCallback`) |
 | QR Engine & Scanner | ZXing core (`com.google.zxing:core`) + Android `camera2` |
 | Updates | GitHub Releases API (`HttpURLConnection` + `JobScheduler` + `FileProvider` installer) |
 | Storage | DataStore Preferences + `kotlinx-serialization` JSON |
@@ -109,12 +117,14 @@ app/src/main/java/io/github/d3x4/qrwallet/
 ├── MainActivity.kt              # SplashScreen + deep-link launcher
 ├── data/                        # Models, Countries, ContrastGuard, PayloadBuilder, DataStore repo
 ├── qr/                          # QrGenerator, ImageStore, QrExporter, QrImageDecoder
-├── ui/                          # Home, Form, Detail, Scanner, RecycleBin, Info, IconPicker, PhoneField, Crop
-└── widget/                      # Adaptive Glance QrWidget, WidgetConfigActivity, WidgetAmountActivity
+├── ui/                          # Home, Form, Detail, Scanner, RecycleBin, Info, QuickAmountsDialog, IconPicker, PhoneField, Crop
+├── update/                      # UpdateChecker, UpdateJobService, ApkDownloader, AppVersion
+└── widget/                      # Adaptive Glance QrWidget (+ ClearAmountActionCallback), WidgetConfigActivity, WidgetAmountActivity
+app/src/main/res/drawable/       # Minimal vector drawables (incl. ic_reset, ic_schedule)
 design/
 ├── playstore_icon_512.png       # Launcher icon render (kept out of res/)
 ├── icon_preview.png             # Mask/size icon preview sheet
-└── screenshots/                 # README UI preview images
+└── screenshots/                 # Live device captures for README
 tools/make_icons.sh              # Optional ImageMagick icon helper
 ```
 
@@ -134,7 +144,9 @@ Unit tests (`testDebugUnitTest`):
 - `PayloadBuilderTest` — QR payload builders & validation
 - `UpiParserTest` — UPI parsing, `sign=` preservation, and auto-classification
 - `ContrastGuardTest` — WCAG ≥ 4.5:1 theme contrast guard
-- `TrashRetentionTest` — Recycle Bin expiration windows & remaining-day rounding
+- `TrashRetentionTest` — 15-day default, 1-year retention, expiration windows & remaining-day rounding
+- `QuickAmountsTest` — quick-amount defaults, sanitization, deduplication & 4-item cap
+- `AppVersionTest` — release tag normalization & semver comparison
 
 ## Privacy
 

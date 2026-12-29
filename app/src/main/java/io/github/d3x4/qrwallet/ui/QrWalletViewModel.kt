@@ -43,6 +43,7 @@ data class UiState(
     val trash: List<TrashedQrItem> = emptyList(),
     val trashRetention: TrashRetention = TrashRetention.DAYS_15,
     val appTheme: AppThemeMode = AppThemeMode.SYSTEM,
+    val quickAmounts: List<String> = WalletState.DEFAULT_QUICK_AMOUNTS,
     val updateFrequency: UpdateFrequency = UpdateFrequency.DAILY,
     val lastUpdateCheckAt: Long = 0L,
     val updateChecking: Boolean = false,
@@ -92,6 +93,7 @@ class QrWalletViewModel(application: Application) : AndroidViewModel(application
             trash = wallet.trash,
             trashRetention = wallet.trashRetention,
             appTheme = wallet.appTheme,
+            quickAmounts = WalletState.sanitizeQuickAmounts(wallet.quickAmounts),
             updateFrequency = wallet.updateFrequency,
             lastUpdateCheckAt = wallet.lastUpdateCheckAt,
             updateChecking = nav.updateChecking,
@@ -186,6 +188,11 @@ class QrWalletViewModel(application: Application) : AndroidViewModel(application
 
     fun setAppTheme(mode: AppThemeMode) {
         viewModelScope.launch { repo.updateState { it.copy(appTheme = mode) } }
+    }
+
+    fun setQuickAmounts(amounts: List<String>) {
+        val clean = WalletState.sanitizeQuickAmounts(amounts)
+        viewModelScope.launch { repo.updateState { it.copy(quickAmounts = clean) } }
     }
 
     fun openQrById(qrId: String, tempAmount: String? = null) {

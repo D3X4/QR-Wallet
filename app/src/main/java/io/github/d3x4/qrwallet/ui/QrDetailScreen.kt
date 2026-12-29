@@ -70,10 +70,9 @@ import io.github.d3x4.qrwallet.data.MetaKeys
 import io.github.d3x4.qrwallet.data.PayloadBuilder
 import io.github.d3x4.qrwallet.data.QrIcon
 import io.github.d3x4.qrwallet.data.QrItem
+import io.github.d3x4.qrwallet.data.WalletState
 import io.github.d3x4.qrwallet.ui.theme.AmberAccent
 import io.github.d3x4.qrwallet.ui.theme.AmberOnAccent
-
-private val QuickAmounts = listOf("50", "100", "500", "1000")
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -86,6 +85,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 fun QrDetailScreen(
     item: QrItem,
     tempAmount: String?,
+    quickAmounts: List<String>,
     snackbarHost: @Composable () -> Unit,
     onBack: () -> Unit,
     onEdit: () -> Unit,
@@ -96,7 +96,8 @@ fun QrDetailScreen(
     onPinWidget: () -> Unit,
     onDelete: () -> Unit,
     onTempAmountChange: (String?) -> Unit,
-    onSaveTempAmount: (String) -> Unit
+    onSaveTempAmount: (String) -> Unit,
+    onQuickAmountsChange: (List<String>) -> Unit
 ) {
     val context = LocalContext.current
     var showAmountSheet by remember { mutableStateOf(false) }
@@ -384,7 +385,9 @@ fun QrDetailScreen(
     if (showAmountSheet) {
         DynamicUpiAmountSheet(
             item = item,
+            quickAmounts = quickAmounts,
             initialAmount = tempAmount.orEmpty(),
+            onQuickAmountsChange = onQuickAmountsChange,
             onDismiss = { showAmountSheet = false },
             onShow = { amt ->
                 showAmountSheet = false
@@ -402,7 +405,9 @@ fun QrDetailScreen(
 @Composable
 fun DynamicUpiAmountSheet(
     item: QrItem,
+    quickAmounts: List<String> = WalletState.DEFAULT_QUICK_AMOUNTS,
     initialAmount: String = "",
+    onQuickAmountsChange: (List<String>) -> Unit,
     onDismiss: () -> Unit,
     onShow: (String?) -> Unit,
     onSave: (String) -> Unit
@@ -410,6 +415,7 @@ fun DynamicUpiAmountSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var amount by remember { mutableStateOf(initialAmount) }
     var error by remember { mutableStateOf<String?>(null) }
+    var showQuickEditor by remember { mutableStateOf(false) }
 
     val livePayload = remember(item, amount) {
         val clean = amount.trim()
@@ -493,12 +499,45 @@ fun DynamicUpiAmountSheet(
                 )
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Quick amounts",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { showQuickEditor = true }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = "Customize quick amounts",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "Edit",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
             // Single-line pill presets avoid wrapping/clipping on narrow screens or 1.3x font scale
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                QuickAmounts.forEach { preset ->
+                quickAmounts.forEach { preset ->
                     val selected = amount.trim() == preset
                     Surface(
                         shape = CircleShape,
@@ -524,7 +563,8 @@ fun DynamicUpiAmountSheet(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (selected) AmberOnAccent else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -563,5 +603,16 @@ fun DynamicUpiAmountSheet(
                 }
             }
         }
+    }
+
+    if (showQuickEditor) {
+        QuickAmountsDialog(
+            current = quickAmounts,
+            onSave = { updated ->
+                showQuickEditor = false
+                onQuickAmountsChange(updated)
+            },
+            onDismiss = { showQuickEditor = false }
+        )
     }
 }
