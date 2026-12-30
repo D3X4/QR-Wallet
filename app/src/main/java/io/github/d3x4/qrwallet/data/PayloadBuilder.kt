@@ -126,6 +126,39 @@ object PayloadBuilder {
         )
     }
 
+    fun buildWifi(ssid: String, password: String, security: String, hidden: Boolean): String {
+        val sec = when (security.uppercase()) {
+            "WEP" -> "WEP"
+            "SAE", "WPA3" -> "SAE"
+            "NOPASS", "OPEN" -> "nopass"
+            else -> "WPA"
+        }
+        return buildString {
+            append("WIFI:")
+            append("T:$sec;")
+            append("S:${escapeWifi(ssid.trim())};")
+            if (sec != "nopass" && password.isNotEmpty()) {
+                append("P:${escapeWifi(password)};")
+            }
+            if (hidden) append("H:true;")
+            append(';')
+        }
+    }
+
+    fun buildEmail(to: String, subject: String = "", body: String = ""): String {
+        val cleanTo = to.trim()
+        val params = buildList {
+            subject.trim().takeIf { it.isNotEmpty() }?.let { add("subject=${encode(it)}") }
+            body.trim().takeIf { it.isNotEmpty() }?.let { add("body=${encode(it)}") }
+        }
+        return if (params.isEmpty()) "mailto:$cleanTo" else "mailto:$cleanTo?${params.joinToString("&")}"
+    }
+
+    fun buildPhone(raw: String): String {
+        val cleaned = raw.trim().filter { it.isDigit() || it == '+' }
+        return "tel:$cleaned"
+    }
+
     fun buildVCard(name: String, phone: String, email: String, org: String): String = buildString {
         val cleanName = name.trim()
         val parts = cleanName.split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -238,6 +271,25 @@ object PayloadBuilder {
             )
         }
 
+        // 1b. Wi-Fi network config
+        if (lower.startsWith("wifi:")) {
+            val ssid = extractWifiField(text, "S")
+            val pwd = extractWifiField(text, "P")
+            val sec = extractWifiField(text, "T").ifBlank { if (pwd.isBlank()) "nopass" else "WPA" }
+            val hidden = extractWifiField(text, "H").equals("true", ignoreCase = true)
+            return ScannedQr(
+                type = QrType.WIFI,
+                suggestedName = ssid.ifBlank { "Wi-Fi" },
+                payload = text,
+                meta = mapOf(
+                    MetaKeys.WIFI_SSID to ssid,
+                    MetaKeys.WIFI_PASSWORD to pwd,
+                    MetaKeys.WIFI_SECURITY to if (sec.equals("nopass", true)) "nopass" else sec.uppercase(),
+                    MetaKeys.WIFI_HIDDEN to hidden.toString()
+                )
+            )
+        }
+
         // 2. Contact (vCard / MeCard)
         if (lower.startsWith("begin:vcard") || lower.startsWith("mecard:")) {
             val fn = if (lower.startsWith("begin:vcard")) extractVCardField(text, "FN")
@@ -257,6 +309,41 @@ object PayloadBuilder {
                     MetaKeys.CONTACT_EMAIL to email,
                     MetaKeys.CONTACT_ORG to org
                 )
+            )
+        }
+
+        // 2b. Email (mailto:)
+        if (lower.startsWith("mailto:")) {
+            val rest = text.substringAfter("mailto:", "")
+            val to = rest.substringBefore('?').trim()
+            val query = if ('?' in rest) rest.substringAfter('?') else ""
+            val params = query.split('&').mapNotNull { pair ->
+                val eq = pair.indexOf('=')
+                if (eq <= 0) null
+                else pair.substring(0, eq).lowercase() to runCatching {
+                    URLDecoder.decode(pair.substring(eq + 1), "UTF-8")
+                }.getOrDefault(pair.substring(eq + 1))
+            }.toMap()
+            return ScannedQr(
+                type = QrType.EMAIL,
+                suggestedName = to.ifBlank { "Email" },
+                payload = text,
+                meta = mapOf(
+                    MetaKeys.EMAIL_TO to to,
+                    MetaKeys.EMAIL_SUBJECT to params["subject"].orEmpty(),
+                    MetaKeys.EMAIL_BODY to params["body"].orEmpty()
+                )
+            )
+        }
+
+        // 2c. Telephone (tel:)
+        if (lower.startsWith("tel:")) {
+            val num = text.substringAfter("tel:", "").trim()
+            return ScannedQr(
+                type = QrType.PHONE,
+                suggestedName = num.ifBlank { "Phone" },
+                payload = text,
+                meta = mapOf(MetaKeys.PHONE_NUMBER to num)
             )
         }
 
@@ -385,11 +472,48 @@ object PayloadBuilder {
 
     fun classifyNonUpiPayload(raw: String): String = when (detectScannedQr(raw)?.type) {
         QrType.LINK -> "website link"
+        QrType.WIFI -> "Wi-Fi"
         QrType.CONTACT -> "contact"
+        QrType.EMAIL -> "email"
+        QrType.PHONE -> "phone"
         QrType.SOCIAL -> "social"
         QrType.LOCATION -> "location"
         QrType.TEXT -> "text"
         else -> "unknown"
+    }
+
+    private fun escapeWifi(value: String): String = value
+        .replace("\\", "\\\\")
+        .replace(";", "\\;")
+        .replace(",", "\\,")
+        .replace(":", "\\:")
+        .replace("\"", "\\\"")
+
+    private fun extractWifiField(payload: String, key: String): String {
+        val body = if (payload.startsWith("WIFI:", ignoreCase = true)) payload.substring(5) else payload
+        val target = "$key:"
+        var i = 0
+        while (i < body.length) {
+            if (body.startsWith(target, i, ignoreCase = true) && (i == 0 || body[i - 1] == ';')) {
+                val sb = StringBuilder()
+                i += target.length
+                while (i < body.length) {
+                    val c = body[i]
+                    if (c == '\\' && i + 1 < body.length) {
+                        sb.append(body[i + 1])
+                        i += 2
+                    } else if (c == ';') {
+                        return sb.toString()
+                    } else {
+                        sb.append(c)
+                        i++
+                    }
+                }
+                return sb.toString()
+            }
+            i++
+        }
+        return ""
     }
 
     private fun encode(value: String): String =

@@ -294,9 +294,9 @@ fun RecycleBinScreen(
             text = {
                 Text(
                     if (trash.size == 1) {
-                        "1 deleted QR code will be permanently deleted. This cannot be undone."
+                        "Are you sure you want to delete this item?"
                     } else {
-                        "All ${trash.size} deleted QR codes will be permanently deleted. This cannot be undone."
+                        "Are you sure you want to delete all ${trash.size} items in the recycle bin?"
                     }
                 )
             },
@@ -308,11 +308,11 @@ fun RecycleBinScreen(
                         onEmptyBin()
                     }
                 ) {
-                    Text("Empty bin", color = MaterialTheme.colorScheme.error)
+                    Text("Yes", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmEmpty = false }) { Text("Cancel") }
+                TextButton(onClick = { confirmEmpty = false }) { Text("No") }
             }
         )
     }
@@ -321,9 +321,14 @@ fun RecycleBinScreen(
         AlertDialog(
             onDismissRequest = { confirmDeleteIds = null },
             title = {
-                Text(if (ids.size == 1) "Delete permanently?" else "Delete ${ids.size} QR codes?")
+                Text(if (ids.size == 1) "Delete QR?" else "Delete ${ids.size} QR codes?")
             },
-            text = { Text("This cannot be undone.") },
+            text = {
+                Text(
+                    if (ids.size == 1) "Are you sure you want to delete this item?"
+                    else "Are you sure you want to permanently delete these ${ids.size} items?"
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -332,11 +337,11 @@ fun RecycleBinScreen(
                         onDeletePermanently(ids)
                     }
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text("Yes", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDeleteIds = null }) { Text("Cancel") }
+                TextButton(onClick = { confirmDeleteIds = null }) { Text("No") }
             }
         )
     }

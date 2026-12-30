@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Original Navi deep-violet badge with bold green-accented 'n' -->
+    <path
+        android:fillColor="#3A0078"
+        android:pathData="M5,1h14c2.21,0 4,1.79 4,4v14c0,2.21 -1.79,4 -4,4H5c-2.21,0 -4,-1.79 -4,-4V5c0,-2.21 1.79,-4 4,-4z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M6.3,6.6h3.3l4.8,7.3V6.6h3.3v10.8h-3.3l-4.8,-7.3v7.3H6.3V6.6z" />
+    <path
+        android:fillColor="#00C853"
+        android:pathData="M14.4,6.6h3.3v3.0h-3.3z" />
+</vector>

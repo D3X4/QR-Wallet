@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +59,7 @@ import io.github.d3x4.qrwallet.BuildConfig
 import io.github.d3x4.qrwallet.R
 import io.github.d3x4.qrwallet.data.AppThemeMode
 import io.github.d3x4.qrwallet.data.UpdateFrequency
+import io.github.d3x4.qrwallet.data.WidgetAmountTimeout
 import io.github.d3x4.qrwallet.ui.theme.BrandTealDeep
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -65,6 +67,7 @@ import io.github.d3x4.qrwallet.ui.theme.BrandTealDeep
 fun InfoScreen(
     appTheme: AppThemeMode,
     quickAmounts: List<String>,
+    widgetAmountTimeout: WidgetAmountTimeout,
     updateFrequency: UpdateFrequency,
     lastUpdateCheckAt: Long,
     updateChecking: Boolean,
@@ -72,6 +75,9 @@ fun InfoScreen(
     availableUpdateVersion: String?,
     onAppThemeChange: (AppThemeMode) -> Unit,
     onQuickAmountsChange: (List<String>) -> Unit,
+    onWidgetAmountTimeoutChange: (WidgetAmountTimeout) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onUpdateFrequencyChange: (UpdateFrequency) -> Unit,
     onCheckUpdates: () -> Unit,
     onOpenUpdate: () -> Unit,
@@ -109,13 +115,18 @@ fun InfoScreen(
                     modifier = Modifier
                         .size(72.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(BrandTealDeep),
+                        .background(BrandTealDeep)
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                            RoundedCornerShape(22.dp)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         painter = painterResource(R.drawable.logo_mark),
                         contentDescription = "QR Wallet logo",
-                        modifier = Modifier.size(50.dp)
+                        modifier = Modifier.size(48.dp)
                     )
                 }
                 Spacer(Modifier.height(12.dp))
@@ -144,7 +155,8 @@ fun InfoScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
+                ),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -155,7 +167,10 @@ fun InfoScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         AppThemeMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = appTheme == mode,
@@ -172,7 +187,8 @@ fun InfoScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
+                ),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -228,7 +244,75 @@ fun InfoScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Widget amount auto-reset",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Choose Off, 1m, 3m, 5m, or a custom timer (5s–60m) directly inside the widget's Set amount popup. Timers survive restarts and only start when selected.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Backup & restore",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Export or import your wallet as a local JSON file. Nothing is uploaded.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = onExportBackup,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Export JSON")
+                        }
+                        FilledTonalButton(
+                            onClick = onImportBackup,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Import JSON")
+                        }
+                    }
+                }
+            }
+
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -310,7 +394,8 @@ fun InfoScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
+                ),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),

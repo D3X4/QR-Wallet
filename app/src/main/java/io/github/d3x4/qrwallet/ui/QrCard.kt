@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -56,9 +58,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.d3x4.qrwallet.R
+import io.github.d3x4.qrwallet.data.QrEcLevel
+import io.github.d3x4.qrwallet.data.QrEyeStyle
 import io.github.d3x4.qrwallet.data.QrIcon
 import io.github.d3x4.qrwallet.data.QrIconKind
+import io.github.d3x4.qrwallet.data.QrIconSize
 import io.github.d3x4.qrwallet.data.QrItem
+import io.github.d3x4.qrwallet.data.QrPatternStyle
 import io.github.d3x4.qrwallet.data.QrTheme
 import io.github.d3x4.qrwallet.data.QrType
 import io.github.d3x4.qrwallet.data.SocialPlatform
@@ -76,20 +82,42 @@ fun QrPreviewBox(
     contentDescription: String,
     modifier: Modifier = Modifier,
     theme: QrTheme = QrTheme.CLASSIC,
+    customFgArgb: Int? = null,
+    customBgArgb: Int? = null,
+    customEyeArgb: Int? = null,
+    patternStyle: QrPatternStyle = QrPatternStyle.SQUARE,
+    eyeStyle: QrEyeStyle = QrEyeStyle.SQUARE,
     icon: QrIcon = QrIcon.NONE,
+    iconSize: QrIconSize = QrIconSize.MEDIUM,
+    ecLevel: QrEcLevel = QrEcLevel.AUTO,
     imagePath: String? = null,
     targetPx: Int = 360,
     quietZoneModules: Int = 3,
     onIconDropped: ((Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val isImage = !imagePath.isNullOrBlank()
+    val isImage = !imagePath.isNullOrBlank() || payload.startsWith("image://")
     val hasIcon = !isImage && icon.isActive
+    val effectiveFg = customFgArgb ?: theme.fgArgb
+    val effectiveBg = customBgArgb ?: theme.bgArgb
+    var loaded by remember(
+        payload, theme, effectiveFg, effectiveBg, customEyeArgb, patternStyle, eyeStyle,
+        icon, iconSize, ecLevel, imagePath, targetPx, quietZoneModules
+    ) {
+        mutableStateOf(false)
+    }
     val renderResult by produceState(
         initialValue = QrRenderResult(null),
         payload,
         theme,
+        effectiveFg,
+        effectiveBg,
+        customEyeArgb,
+        patternStyle,
+        eyeStyle,
         icon,
+        iconSize,
+        ecLevel,
         imagePath,
         targetPx,
         quietZoneModules
@@ -103,19 +131,25 @@ fun QrPreviewBox(
                     payload = payload,
                     targetSizePx = targetPx,
                     quietZoneModules = quietZoneModules,
-                    fgColor = theme.fgArgb,
-                    bgColor = theme.bgArgb,
-                    icon = icon
+                    fgColor = effectiveFg,
+                    bgColor = effectiveBg,
+                    eyeColor = customEyeArgb,
+                    patternStyle = patternStyle,
+                    eyeStyle = eyeStyle,
+                    icon = icon,
+                    iconSize = iconSize,
+                    ecLevelOverride = ecLevel
                 )
             }
         }
+        loaded = true
     }
 
     LaunchedEffect(renderResult.iconDropped) {
         onIconDropped?.invoke(renderResult.iconDropped)
     }
 
-    val plateBg = if (isImage) Color.White else Color(theme.bgArgb)
+    val plateBg = if (isImage) Color.White else Color(effectiveBg)
 
     Box(
         modifier = modifier
@@ -129,7 +163,8 @@ fun QrPreviewBox(
             .padding(6.dp),
         contentAlignment = Alignment.Center
     ) {
-        renderResult.bitmap?.let { bmp ->
+        val bmp = renderResult.bitmap
+        if (bmp != null) {
             Image(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = contentDescription,
@@ -138,6 +173,21 @@ fun QrPreviewBox(
                 // Use Medium filtering when a smooth anti-aliased icon is drawn inside the >=720px QR
                 filterQuality = if (isImage || hasIcon) FilterQuality.Medium else FilterQuality.None
             )
+        } else if (loaded && isImage) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_image),
+                    contentDescription = "Image missing",
+                    tint = Color.DarkGray,
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Image missing",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.DarkGray
+                )
+            }
         }
     }
 }
@@ -155,9 +205,12 @@ fun QrTypeIcon(
         return
     }
     when (type) {
-        QrType.UPI -> Icon(painterResource(R.drawable.ic_upi), type.label, modifier, tint)
+        QrType.UPI -> Icon(painterResource(R.drawable.ic_upi_arrows), type.label, modifier, tint)
+        QrType.WIFI -> Icon(painterResource(R.drawable.ic_wifi), type.label, modifier, tint)
         QrType.SOCIAL -> Icon(painterResource(R.drawable.ic_social), type.label, modifier, tint)
         QrType.CONTACT -> Icon(Icons.Default.Person, type.label, modifier, tint)
+        QrType.EMAIL -> Icon(painterResource(R.drawable.ic_email), type.label, modifier, tint)
+        QrType.PHONE -> Icon(painterResource(R.drawable.ic_phone), type.label, modifier, tint)
         QrType.LOCATION -> Icon(Icons.Default.Place, type.label, modifier, tint)
         QrType.LINK -> Icon(painterResource(R.drawable.ic_link), type.label, modifier, tint)
         QrType.TEXT -> Icon(painterResource(R.drawable.ic_text), type.label, modifier, tint)
@@ -169,7 +222,8 @@ fun QrTypeIcon(
 private fun SmallIconBadge(icon: QrIcon) {
     when (icon.kind) {
         QrIconKind.PRESET -> QrGenerator.presetDrawableRes(icon.value)?.let { resId ->
-            Icon(painterResource(resId), null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
+            val tint = if (QrGenerator.isColorBrandIcon(icon.value)) Color.Unspecified else MaterialTheme.colorScheme.primary
+            Icon(painterResource(resId), null, Modifier.size(14.dp), tint = tint)
         }
         QrIconKind.EMOJI -> Text(icon.value, style = MaterialTheme.typography.labelSmall)
         QrIconKind.IMAGE -> {
@@ -194,6 +248,7 @@ private fun SmallIconBadge(icon: QrIcon) {
 fun QrCard(
     item: QrItem,
     onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onEdit: () -> Unit,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
@@ -224,7 +279,14 @@ fun QrCard(
                 payload = item.payload,
                 contentDescription = item.name,
                 theme = item.theme,
+                customFgArgb = item.customFgArgb,
+                customBgArgb = item.customBgArgb,
+                customEyeArgb = item.customEyeArgb,
+                patternStyle = item.patternStyle,
+                eyeStyle = item.eyeStyle,
                 icon = if (item.isImageQr) QrIcon.NONE else item.icon,
+                iconSize = item.iconSize,
+                ecLevel = item.ecLevel,
                 imagePath = item.imagePath,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -261,6 +323,17 @@ fun QrCard(
                         expanded = menuOpen,
                         onDismissRequest = { menuOpen = false }
                     ) {
+                        DropdownMenuItem(
+                            text = { Text(if (item.isFavorite) "Remove favorite" else "Add to favorites") },
+                            leadingIcon = {
+                                if (item.isFavorite) {
+                                    Icon(Icons.Default.Star, null, Modifier.size(18.dp), tint = AmberAccent)
+                                } else {
+                                    Icon(painterResource(R.drawable.ic_star_outline), null, Modifier.size(18.dp))
+                                }
+                            },
+                            onClick = { menuOpen = false; onToggleFavorite() }
+                        )
                         if (item.isImageQr) {
                             DropdownMenuItem(
                                 text = { Text("Rename") },
@@ -331,20 +404,37 @@ fun QrCard(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        QrTypeIcon(
-                            type = item.type,
-                            socialPlatform = item.socialPlatform,
-                            modifier = Modifier.size(12.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = item.displayLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (item.type == QrType.UPI) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_upi_logo),
+                                contentDescription = "UPI",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.width(34.dp).height(9.5.dp).padding(vertical = 0.dp)
+                            )
+                        } else {
+                            QrTypeIcon(
+                                type = item.type,
+                                socialPlatform = item.socialPlatform,
+                                modifier = Modifier.size(12.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = item.displayLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
+                }
+                if (item.isFavorite) {
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = "Favorite",
+                        tint = AmberAccent,
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
                 if (item.isImageQr && item.icon.isActive) {
                     SmallIconBadge(item.icon)

@@ -9,7 +9,13 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import io.github.d3x4.qrwallet.data.QrEcLevel
+import io.github.d3x4.qrwallet.data.QrEyeStyle
+import io.github.d3x4.qrwallet.data.QrFrameStyle
 import io.github.d3x4.qrwallet.data.QrIcon
+import io.github.d3x4.qrwallet.data.QrIconSize
+import io.github.d3x4.qrwallet.data.QrItem
+import io.github.d3x4.qrwallet.data.QrPatternStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -24,12 +30,41 @@ object QrExporter {
 
     suspend fun shareQr(
         context: Context,
+        item: QrItem,
+        payload: String = item.payload,
+        sizePx: Int = 1024
+    ): Result<Unit> = shareQr(
+        context = context,
+        title = item.name,
+        payload = payload,
+        fgColor = item.effectiveFgArgb,
+        bgColor = item.effectiveBgArgb,
+        eyeColor = item.customEyeArgb,
+        patternStyle = item.patternStyle,
+        eyeStyle = item.eyeStyle,
+        icon = if (item.isImageQr) QrIcon.NONE else item.icon,
+        iconSize = item.iconSize,
+        ecLevel = item.ecLevel,
+        frameStyle = item.frameStyle,
+        imagePath = item.imagePath,
+        sizePx = sizePx
+    )
+
+    suspend fun shareQr(
+        context: Context,
         title: String,
         payload: String,
         fgColor: Int = android.graphics.Color.BLACK,
         bgColor: Int = android.graphics.Color.WHITE,
+        eyeColor: Int? = null,
+        patternStyle: QrPatternStyle = QrPatternStyle.SQUARE,
+        eyeStyle: QrEyeStyle = QrEyeStyle.SQUARE,
         icon: QrIcon = QrIcon.NONE,
-        imagePath: String? = null
+        iconSize: QrIconSize = QrIconSize.MEDIUM,
+        ecLevel: QrEcLevel = QrEcLevel.AUTO,
+        frameStyle: QrFrameStyle = QrFrameStyle.LABEL,
+        imagePath: String? = null,
+        sizePx: Int = 1024
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val file = if (!imagePath.isNullOrBlank()) {
@@ -41,7 +76,14 @@ object QrExporter {
                     payload = payload,
                     fgColor = fgColor,
                     bgColor = bgColor,
-                    icon = icon
+                    eyeColor = eyeColor,
+                    patternStyle = patternStyle,
+                    eyeStyle = eyeStyle,
+                    icon = icon,
+                    iconSize = iconSize,
+                    ecLevelOverride = ecLevel,
+                    frameStyle = frameStyle,
+                    sizePx = sizePx
                 ) ?: error("Could not generate QR code")
                 val dir = File(context.cacheDir, "shared_qr").apply {
                     if (exists()) listFiles()?.forEach { it.delete() }
@@ -73,12 +115,41 @@ object QrExporter {
 
     suspend fun saveToGallery(
         context: Context,
+        item: QrItem,
+        payload: String = item.payload,
+        sizePx: Int = 1024
+    ): Result<String> = saveToGallery(
+        context = context,
+        title = item.name,
+        payload = payload,
+        fgColor = item.effectiveFgArgb,
+        bgColor = item.effectiveBgArgb,
+        eyeColor = item.customEyeArgb,
+        patternStyle = item.patternStyle,
+        eyeStyle = item.eyeStyle,
+        icon = if (item.isImageQr) QrIcon.NONE else item.icon,
+        iconSize = item.iconSize,
+        ecLevel = item.ecLevel,
+        frameStyle = item.frameStyle,
+        imagePath = item.imagePath,
+        sizePx = sizePx
+    )
+
+    suspend fun saveToGallery(
+        context: Context,
         title: String,
         payload: String,
         fgColor: Int = android.graphics.Color.BLACK,
         bgColor: Int = android.graphics.Color.WHITE,
+        eyeColor: Int? = null,
+        patternStyle: QrPatternStyle = QrPatternStyle.SQUARE,
+        eyeStyle: QrEyeStyle = QrEyeStyle.SQUARE,
         icon: QrIcon = QrIcon.NONE,
-        imagePath: String? = null
+        iconSize: QrIconSize = QrIconSize.MEDIUM,
+        ecLevel: QrEcLevel = QrEcLevel.AUTO,
+        frameStyle: QrFrameStyle = QrFrameStyle.LABEL,
+        imagePath: String? = null,
+        sizePx: Int = 1024
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val bitmap = if (!imagePath.isNullOrBlank()) {
@@ -91,7 +162,14 @@ object QrExporter {
                     payload = payload,
                     fgColor = fgColor,
                     bgColor = bgColor,
-                    icon = icon
+                    eyeColor = eyeColor,
+                    patternStyle = patternStyle,
+                    eyeStyle = eyeStyle,
+                    icon = icon,
+                    iconSize = iconSize,
+                    ecLevelOverride = ecLevel,
+                    frameStyle = frameStyle,
+                    sizePx = sizePx
                 ) ?: error("Could not generate QR code")
             }
             val fileName = safeFileName(title)
@@ -129,7 +207,7 @@ object QrExporter {
                         null
                     )
                 }
-                "Saved to Pictures/QR Wallet"
+                if (sizePx >= 2000) "Saved HD PNG to Pictures/QR Wallet" else "Saved to Pictures/QR Wallet"
             } finally {
                 bitmap.recycle()
             }

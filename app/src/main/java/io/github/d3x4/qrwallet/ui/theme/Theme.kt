@@ -72,8 +72,8 @@ private val DarkColors = darkColorScheme(
 val AmberAccent = Color(0xFFFFC107)
 val AmberOnAccent = Color(0xFF1F1400)
 
-/** Deep teal backdrop matching the launcher icon background so the cyan mark pops cleanly. */
-val BrandTealDeep = Color(0xFF06303B)
+/** Pitch-black brand badge background matching the minimalist black-and-white launcher icon. */
+val BrandTealDeep = Color(0xFF000000)
 
 @Composable
 fun QrWalletTheme(

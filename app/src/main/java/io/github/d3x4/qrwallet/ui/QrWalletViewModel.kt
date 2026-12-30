@@ -10,12 +10,14 @@ import io.github.d3x4.qrwallet.data.QrIcon
 import io.github.d3x4.qrwallet.data.QrIconKind
 import io.github.d3x4.qrwallet.data.QrItem
 import io.github.d3x4.qrwallet.data.QrType
+import io.github.d3x4.qrwallet.data.ScanHistoryEntry
 import io.github.d3x4.qrwallet.data.ScannedQr
 import io.github.d3x4.qrwallet.data.TrashRetention
 import io.github.d3x4.qrwallet.data.TrashedQrItem
 import io.github.d3x4.qrwallet.data.UpdateFrequency
 import io.github.d3x4.qrwallet.data.WalletRepository
 import io.github.d3x4.qrwallet.data.WalletState
+import io.github.d3x4.qrwallet.data.WidgetAmountTimeout
 import io.github.d3x4.qrwallet.qr.ImageStore
 import io.github.d3x4.qrwallet.update.ReleaseInfo
 import io.github.d3x4.qrwallet.update.UpdateChecker
@@ -44,6 +46,9 @@ data class UiState(
     val trashRetention: TrashRetention = TrashRetention.DAYS_15,
     val appTheme: AppThemeMode = AppThemeMode.SYSTEM,
     val quickAmounts: List<String> = WalletState.DEFAULT_QUICK_AMOUNTS,
+    val widgetAmountTimeout: WidgetAmountTimeout = WidgetAmountTimeout.OFF,
+    val saveScanHistory: Boolean = true,
+    val scanHistory: List<ScanHistoryEntry> = emptyList(),
     val updateFrequency: UpdateFrequency = UpdateFrequency.DAILY,
     val lastUpdateCheckAt: Long = 0L,
     val updateChecking: Boolean = false,
@@ -53,25 +58,31 @@ data class UiState(
     val updateBannerDismissed: Boolean = false,
     val searchQuery: String = "",
     val selectedType: QrType? = null,
+    val favoritesOnly: Boolean = false,
     val screen: AppScreen = AppScreen.Home,
     val dynamicUpiPrompt: QrItem? = null
 ) {
+    val hasFavorites: Boolean
+        get() = items.any { it.isFavorite }
+
     val filteredItems: List<QrItem>
         get() {
             val q = searchQuery.trim()
             return items.filter { item ->
+                val favOk = !favoritesOnly || item.isFavorite
                 val typeOk = selectedType == null || item.type == selectedType
                 val queryOk = q.isEmpty() ||
                     item.name.contains(q, ignoreCase = true) ||
                     item.displayLabel.contains(q, ignoreCase = true)
-                typeOk && queryOk
-            }
+                favOk && typeOk && queryOk
+            }.sortedByDescending { it.isFavorite }
         }
 }
 
 private data class LocalNavState(
     val searchQuery: String = "",
     val selectedType: QrType? = null,
+    val favoritesOnly: Boolean = false,
     val screen: AppScreen = AppScreen.Home,
     val dynamicUpiPrompt: QrItem? = null,
     val updateChecking: Boolean = false,
@@ -94,6 +105,9 @@ class QrWalletViewModel(application: Application) : AndroidViewModel(application
             trashRetention = wallet.trashRetention,
             appTheme = wallet.appTheme,
             quickAmounts = WalletState.sanitizeQuickAmounts(wallet.quickAmounts),
+            widgetAmountTimeout = wallet.widgetAmountTimeout,
+            saveScanHistory = wallet.saveScanHistory,
+            scanHistory = wallet.scanHistory,
             updateFrequency = wallet.updateFrequency,
             lastUpdateCheckAt = wallet.lastUpdateCheckAt,
             updateChecking = nav.updateChecking,
@@ -103,6 +117,7 @@ class QrWalletViewModel(application: Application) : AndroidViewModel(application
             updateBannerDismissed = nav.updateBannerDismissed,
             searchQuery = nav.searchQuery,
             selectedType = nav.selectedType,
+            favoritesOnly = nav.favoritesOnly,
             screen = nav.screen,
             dynamicUpiPrompt = nav.dynamicUpiPrompt
         )
@@ -195,6 +210,102 @@ class QrWalletViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { repo.updateState { it.copy(quickAmounts = clean) } }
     }
 
+    fun setWidgetAmountTimeout(timeout: WidgetAmountTimeout) {
+        viewModelScope.launch { repo.updateState { it.copy(widgetAmountTimeout = timeout) } }
+    }
+
+    fun toggleFavorite(item: QrItem) {
+        viewModelScope.launch {
+            repo.updateState { state ->
+                state.copy(
+                    items = state.items.map {
+                        if (it.id == item.id) it.copy(isFavorite = !it.isFavorite) else it
+                    }
+                )
+            }
+        }
+    }
+
+    fun toggleFavoritesFilter() {
+        navState.value = navState.value.copy(
+            favoritesOnly = !navState.value.favoritesOnly,
+            selectedType = if (!navState.value.favoritesOnly) null else navState.value.selectedType
+        )
+    }
+
+    fun setSaveScanHistory(enabled: Boolean) {
+        viewModelScope.launch {
+            repo.updateState { it.copy(saveScanHistory = enabled) }
+        }
+    }
+
+    fun recordScanHistory(scanned: ScannedQr) {
+        val entry = ScanHistoryEntry(
+            id = UUID.randomUUID().toString(),
+            raw = scanned.payload,
+            type = scanned.type,
+            label = scanned.suggestedName,
+            scannedAt = System.currentTimeMillis()
+        )
+        viewModelScope.launch {
+            repo.updateState { state ->
+                if (!state.saveScanHistory) return@updateState state
+                val deduped = state.scanHistory.filterNot { it.raw == entry.raw }
+                state.copy(scanHistory = (listOf(entry) + deduped).take(WalletState.MAX_SCAN_HISTORY))
+            }
+        }
+    }
+
+    fun deleteScanHistory(id: String) {
+        viewModelScope.launch {
+            repo.updateState { state ->
+                state.copy(scanHistory = state.scanHistory.filterNot { it.id == id })
+            }
+        }
+    }
+
+    fun clearScanHistory() {
+        viewModelScope.launch {
+            repo.updateState { it.copy(scanHistory = emptyList()) }
+        }
+    }
+
+    suspend fun exportBackupJson(): String = repo.encodeBackup(repo.getState())
+
+    suspend fun previewBackup(raw: String): Result<WalletState> = repo.decodeBackup(raw)
+
+    suspend fun importBackupJson(raw: String, replace: Boolean): Result<Pair<Int, Int>> {
+        val decoded = repo.decodeBackup(raw).getOrElse { return Result.failure(it) }
+        var missingImages = 0
+        fun sanitizeItem(item: QrItem): QrItem {
+            val img = item.imagePath
+            if (item.isImageQr && !img.isNullOrBlank() && !java.io.File(img).exists()) {
+                missingImages++
+                return item.copy(imagePath = null)
+            }
+            return item
+        }
+        val cleanItems = decoded.items.map(::sanitizeItem)
+        val cleanTrash = decoded.trash.map { it.copy(item = sanitizeItem(it.item)) }
+        var count = 0
+        repo.updateState { current ->
+            if (replace) {
+                count = cleanItems.size
+                decoded.copy(items = cleanItems, trash = cleanTrash)
+            } else {
+                val existingIds = current.items.mapTo(HashSet()) { it.id }
+                val newItems = cleanItems.filter { it.id !in existingIds }
+                count = newItems.size
+                current.copy(items = newItems + current.items)
+            }
+        }
+        if (replace) {
+            QrWidgetUpdater.clearAllTempAmounts(getApplication())
+        }
+        QrWidgetUpdater.updateAll(getApplication())
+        return Result.success(count to missingImages)
+    }
+
     fun openQrById(qrId: String, tempAmount: String? = null) {
         if (qrId.isBlank()) return
         viewModelScope.launch {
@@ -211,12 +322,13 @@ class QrWalletViewModel(application: Application) : AndroidViewModel(application
 
     fun selectType(type: QrType?) {
         navState.value = navState.value.copy(
-            selectedType = if (navState.value.selectedType == type) null else type
+            selectedType = if (navState.value.selectedType == type) null else type,
+            favoritesOnly = false
         )
     }
 
     fun clearFilters() {
-        navState.value = navState.value.copy(searchQuery = "", selectedType = null)
+        navState.value = navState.value.copy(searchQuery = "", selectedType = null, favoritesOnly = false)
     }
 
     fun openCreate() {

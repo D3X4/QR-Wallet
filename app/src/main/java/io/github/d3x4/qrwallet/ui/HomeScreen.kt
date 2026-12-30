@@ -2,6 +2,7 @@ package io.github.d3x4.qrwallet.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,15 +30,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -53,7 +54,6 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,11 +83,13 @@ fun HomeScreen(
     snackbarHost: @Composable () -> Unit,
     onSearchChange: (String) -> Unit,
     onSelectType: (QrType?) -> Unit,
+    onToggleFavoritesFilter: () -> Unit,
     onClearFilters: () -> Unit,
     onNewQr: () -> Unit,
     onScanCamera: () -> Unit,
     onScanImage: () -> Unit,
     onCardClick: (QrItem) -> Unit,
+    onToggleFavorite: (QrItem) -> Unit,
     onEdit: (QrItem) -> Unit,
     onRename: (QrItem) -> Unit,
     onDuplicate: (QrItem) -> Unit,
@@ -105,7 +107,6 @@ fun HomeScreen(
     val fabExpanded by remember {
         derivedStateOf { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset < 24 }
     }
-    var showScanMenu by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -118,13 +119,18 @@ fun HomeScreen(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(BrandTealDeep),
+                                .background(BrandTealDeep)
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                    RoundedCornerShape(10.dp)
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
                                 painter = painterResource(R.drawable.logo_mark),
                                 contentDescription = null,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(23.dp)
                             )
                         }
                         Spacer(Modifier.width(10.dp))
@@ -132,24 +138,6 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    Box {
-                        IconButton(onClick = { showScanMenu = true }) {
-                            Icon(painterResource(R.drawable.ic_qr_scan), "Scan QR")
-                        }
-                        DropdownMenu(
-                            expanded = showScanMenu,
-                            onDismissRequest = { showScanMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Scan QR with camera") },
-                                onClick = { showScanMenu = false; onScanCamera() }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Scan QR from image") },
-                                onClick = { showScanMenu = false; onScanImage() }
-                            )
-                        }
-                    }
                     IconButton(onClick = onOpenRecycleBin) {
                         BadgedBox(
                             badge = {
@@ -169,12 +157,30 @@ fun HomeScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onNewQr,
-                expanded = fabExpanded,
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("New QR") }
-            )
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                FloatingActionButton(
+                    onClick = onScanCamera,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_qr_scan),
+                        contentDescription = "Scan QR",
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                ExtendedFloatingActionButton(
+                    onClick = onNewQr,
+                    expanded = fabExpanded,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("New QR") }
+                )
+            }
         }
     ) { padding ->
         if (!state.isLoaded) return@Scaffold
@@ -189,7 +195,7 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 148.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -272,14 +278,30 @@ fun HomeScreen(
                     ) {
                         item(key = "type_all") {
                             FilterChip(
-                                selected = state.selectedType == null,
+                                selected = state.selectedType == null && !state.favoritesOnly,
                                 onClick = { onSelectType(null) },
                                 label = { Text("All") }
                             )
                         }
+                        if (state.hasFavorites || state.favoritesOnly) {
+                            item(key = "type_favorites") {
+                                FilterChip(
+                                    selected = state.favoritesOnly,
+                                    onClick = onToggleFavoritesFilter,
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Star,
+                                            contentDescription = "Favorites",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    label = { Text("Favorites") }
+                                )
+                            }
+                        }
                         items(QrType.entries) { type ->
                             FilterChip(
-                                selected = state.selectedType == type,
+                                selected = state.selectedType == type && !state.favoritesOnly,
                                 onClick = { onSelectType(type) },
                                 leadingIcon = { QrTypeIcon(type, Modifier.size(16.dp)) },
                                 label = { Text(type.label) }
@@ -311,47 +333,54 @@ fun HomeScreen(
                 }
             } else {
                 items(filtered, key = { it.id }) { item ->
-                    // Non-saveable state: LazyVerticalGrid's SaveableStateHolder would otherwise
-                    // persist EndToStart across delete + Undo and immediately re-delete the item.
+                    val currentOnDelete by rememberUpdatedState(onDelete)
+                    val currentItem by rememberUpdatedState(item)
+                    // Non-saveable state + return false from confirmValueChange:
+                    // snaps the card cleanly back while the confirmation dialog asks Yes/No,
+                    // preventing both stale EndToStart states and accidental unconfirmed deletes.
                     val dismissState = remember(item.id, density) {
                         SwipeToDismissBoxState(
                             initialValue = SwipeToDismissBoxValue.Settled,
                             density = density,
+                            confirmValueChange = { value ->
+                                if (value == SwipeToDismissBoxValue.EndToStart) {
+                                    currentOnDelete(currentItem)
+                                }
+                                false
+                            },
                             positionalThreshold = positionalThreshold
                         )
-                    }
-                    val currentOnDelete by rememberUpdatedState(onDelete)
-                    var deleteDispatched by remember(item.id) { mutableStateOf(false) }
-                    LaunchedEffect(dismissState.currentValue, item.id) {
-                        if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart && !deleteDispatched) {
-                            deleteDispatched = true
-                            currentOnDelete(item)
-                        }
                     }
                     SwipeToDismissBox(
                         state = dismissState,
                         enableDismissFromStartToEnd = false,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier
+                            .animateItem()
+                            .clip(RoundedCornerShape(22.dp)),
                         backgroundContent = {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(MaterialTheme.colorScheme.errorContainer)
-                                    .padding(end = 20.dp),
-                                contentAlignment = Alignment.CenterEnd
-                            ) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = "Delete",
-                                    tint = MaterialTheme.colorScheme.onErrorContainer
-                                )
+                            // Only draw the red backdrop while actively swiping left and clip the
+                            // outer SwipeToDismissBox to 22dp so red never bleeds on any corner.
+                            if (dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(MaterialTheme.colorScheme.errorContainer)
+                                        .padding(end = 20.dp),
+                                    contentAlignment = Alignment.CenterEnd
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Delete",
+                                        tint = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
                             }
                         }
                     ) {
                         QrCard(
                             item = item,
                             onClick = { onCardClick(item) },
+                            onToggleFavorite = { onToggleFavorite(item) },
                             onEdit = { onEdit(item) },
                             onRename = { onRename(item) },
                             onDuplicate = { onDuplicate(item) },
@@ -386,13 +415,18 @@ private fun EmptyState(
             modifier = Modifier
                 .size(76.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(BrandTealDeep),
+                .background(BrandTealDeep)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    RoundedCornerShape(22.dp)
+                ),
             contentAlignment = Alignment.Center
         ) {
             Image(
                 painter = painterResource(R.drawable.logo_mark),
                 contentDescription = null,
-                modifier = Modifier.size(52.dp)
+                modifier = Modifier.size(50.dp)
             )
         }
         Spacer(Modifier.height(18.dp))

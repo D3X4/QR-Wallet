@@ -38,6 +38,18 @@ class WalletRepository(private val context: Context) {
         return result
     }
 
+    fun encodeBackup(state: WalletState): String =
+        json.encodeToString(WalletState.serializer(), state)
+
+    fun decodeBackup(raw: String): Result<WalletState> = runCatching {
+        require(raw.isNotBlank()) { "Backup file is empty" }
+        val migrated = raw
+            .replace("\"type\":\"WHATSAPP\"", "\"type\":\"SOCIAL\"")
+            .replace("\"type\":\"INSTAGRAM\"", "\"type\":\"SOCIAL\"")
+            .replace("\"trashRetention\":\"FOREVER\"", "\"trashRetention\":\"YEAR_1\"")
+        json.decodeFromString(WalletState.serializer(), migrated)
+    }
+
     private fun decode(raw: String?): WalletState {
         if (raw.isNullOrBlank()) return WalletState()
         // Migrate legacy top-level social types and removed FOREVER retention into current enums

@@ -14,6 +14,7 @@ import io.github.d3x4.qrwallet.ui.QrWalletViewModel
 import io.github.d3x4.qrwallet.ui.theme.QrWalletTheme
 import io.github.d3x4.qrwallet.update.UpdateChecker
 import io.github.d3x4.qrwallet.widget.QrWidgetKeys
+import io.github.d3x4.qrwallet.widget.ScannerWidgetKeys
 
 class MainActivity : ComponentActivity() {
 
@@ -44,6 +45,11 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(UpdateChecker.EXTRA_OPEN_UPDATE, false)) {
             intent.removeExtra(UpdateChecker.EXTRA_OPEN_UPDATE)
             viewModel.checkForUpdates(manual = true, openDialogIfAvailable = true)
+            return
+        }
+        if (intent.getBooleanExtra(ScannerWidgetKeys.EXTRA_OPEN_SCANNER, false)) {
+            intent.removeExtra(ScannerWidgetKeys.EXTRA_OPEN_SCANNER)
+            viewModel.openScanner()
             return
         }
         val qrId = intent.getStringExtra(QrWidgetKeys.EXTRA_QR_ID) ?: return

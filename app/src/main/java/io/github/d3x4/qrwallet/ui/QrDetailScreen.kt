@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,7 +71,9 @@ import io.github.d3x4.qrwallet.data.MetaKeys
 import io.github.d3x4.qrwallet.data.PayloadBuilder
 import io.github.d3x4.qrwallet.data.QrIcon
 import io.github.d3x4.qrwallet.data.QrItem
+import io.github.d3x4.qrwallet.data.QrType
 import io.github.d3x4.qrwallet.data.WalletState
+import io.github.d3x4.qrwallet.data.WifiHelper
 import io.github.d3x4.qrwallet.ui.theme.AmberAccent
 import io.github.d3x4.qrwallet.ui.theme.AmberOnAccent
 
@@ -88,13 +91,15 @@ fun QrDetailScreen(
     quickAmounts: List<String>,
     snackbarHost: @Composable () -> Unit,
     onBack: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onEdit: () -> Unit,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
     onShare: (String) -> Unit,
-    onSavePng: (String) -> Unit,
+    onSavePng: (String, Int) -> Unit,
     onPinWidget: () -> Unit,
     onDelete: () -> Unit,
+    onMessage: (String) -> Unit,
     onTempAmountChange: (String?) -> Unit,
     onSaveTempAmount: (String) -> Unit,
     onQuickAmountsChange: (List<String>) -> Unit
@@ -162,6 +167,13 @@ fun QrDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onToggleFavorite) {
+                        if (item.isFavorite) {
+                            Icon(Icons.Default.Star, "Remove favorite", tint = AmberAccent)
+                        } else {
+                            Icon(painterResource(R.drawable.ic_star_outline), "Add to favorites")
+                        }
+                    }
                     if (item.isImageQr) {
                         IconButton(onClick = onRename) {
                             Icon(Icons.Default.Edit, "Rename")
@@ -224,7 +236,14 @@ fun QrDetailScreen(
                         payload = effectivePayload,
                         contentDescription = item.name,
                         theme = item.theme,
+                        customFgArgb = item.customFgArgb,
+                        customBgArgb = item.customBgArgb,
+                        customEyeArgb = item.customEyeArgb,
+                        patternStyle = item.patternStyle,
+                        eyeStyle = item.eyeStyle,
                         icon = if (item.isImageQr) QrIcon.NONE else item.icon,
+                        iconSize = item.iconSize,
+                        ecLevel = item.ecLevel,
                         imagePath = item.imagePath,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -339,6 +358,27 @@ fun QrDetailScreen(
                 Spacer(Modifier.height(16.dp))
             }
 
+            if (item.type == QrType.WIFI) {
+                Button(
+                    onClick = {
+                        val msg = WifiHelper.saveToAndroidWifi(
+                            context = context,
+                            ssid = item.meta[MetaKeys.WIFI_SSID].orEmpty(),
+                            password = item.meta[MetaKeys.WIFI_PASSWORD].orEmpty(),
+                            security = item.meta[MetaKeys.WIFI_SECURITY].orEmpty(),
+                            hidden = item.meta[MetaKeys.WIFI_HIDDEN] == "true"
+                        )
+                        onMessage(msg)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(painterResource(R.drawable.ic_wifi), null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Save to Android Wi-Fi")
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -352,12 +392,24 @@ fun QrDetailScreen(
                     Text("Share")
                 }
                 FilledTonalButton(
-                    onClick = { onSavePng(effectivePayload) },
+                    onClick = { onSavePng(effectivePayload, 1024) },
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(painterResource(R.drawable.ic_save_alt), null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Save PNG")
+                }
+            }
+
+            if (!item.isImageQr) {
+                Spacer(Modifier.height(8.dp))
+                TextButton(
+                    onClick = { onSavePng(effectivePayload, 2048) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(painterResource(R.drawable.ic_save_alt), null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Save HD PNG (2048 px)")
                 }
             }
 
@@ -446,7 +498,14 @@ fun DynamicUpiAmountSheet(
                     payload = livePayload,
                     contentDescription = item.name,
                     theme = item.theme,
+                    customFgArgb = item.customFgArgb,
+                    customBgArgb = item.customBgArgb,
+                    customEyeArgb = item.customEyeArgb,
+                    patternStyle = item.patternStyle,
+                    eyeStyle = item.eyeStyle,
                     icon = item.icon,
+                    iconSize = item.iconSize,
+                    ecLevel = item.ecLevel,
                     modifier = Modifier.size(84.dp),
                     targetPx = 240,
                     quietZoneModules = 2

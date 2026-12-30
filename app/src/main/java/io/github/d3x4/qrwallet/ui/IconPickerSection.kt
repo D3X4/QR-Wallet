@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -158,12 +159,16 @@ fun IconPickerSection(
                             .clickable { onIconChange(QrIcon(QrIconKind.PRESET, key)) },
                         contentAlignment = Alignment.Center
                     ) {
+                        val isBrandColor = QrGenerator.isColorBrandIcon(key)
                         Icon(
                             painter = painterResource(resId),
                             contentDescription = key,
-                            tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
+                            tint = when {
+                                isBrandColor -> Color.Unspecified
+                                selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                                else -> MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.size(if (isBrandColor) 26.dp else 22.dp)
                         )
                     }
                 }

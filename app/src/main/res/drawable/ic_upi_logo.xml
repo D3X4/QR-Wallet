@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="54dp"
+    android:height="15dp"
+    android:viewportWidth="108"
+    android:viewportHeight="30">
+    <!-- Official UPI slanted wordmark + dual chevrons (monochrome, tinted by caller) -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M9.07,1.20L14.57,1.20L8.61,22.10Q8.27,23.30 9.47,23.30L28.87,23.30Q30.07,23.30 30.41,22.10L36.37,1.20L41.87,1.20L35.14,24.80Q34.00,28.80 30.00,28.80L5.20,28.80Q1.20,28.80 2.34,24.80Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M46.07,1.20L75.77,1.20Q79.37,1.20 78.34,4.80L75.66,14.20Q74.64,17.80 71.04,17.80L46.84,17.80L43.70,28.80L38.20,28.80L42.90,12.30L70.70,12.30L72.30,6.70L44.50,6.70Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M83.67,1.20L89.17,1.20L81.30,28.80L75.80,28.80Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M93.80,1.30L100.30,14.30L86.00,28.20Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M95.70,1.30L99.90,1.30L106.40,14.30L92.10,28.20L87.90,28.20L102.20,14.30Z" />
+</vector>

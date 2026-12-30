@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Minimal monochrome UPI dual-chevron arrows traced from official mark -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M10.30,2.10L15.35,11.95L4.75,22.00Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M12.00,2.10L14.65,2.10L19.25,11.95L8.65,22.00L6.00,22.00L16.75,11.95Z" />
+</vector>

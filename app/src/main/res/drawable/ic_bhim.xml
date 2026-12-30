@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Original BHIM saffron & green slanted dual arrows -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M5,1h14c2.21,0 4,1.79 4,4v14c0,2.21 -1.79,4 -4,4H5c-2.21,0 -4,-1.79 -4,-4V5c0,-2.21 1.79,-4 4,-4z" />
+    <path
+        android:fillColor="#0E8A43"
+        android:pathData="M14.2,3.4L20.0,12.0L9.8,20.6L14.2,12.0Z" />
+    <path
+        android:fillColor="#F47B20"
+        android:pathData="M10.0,3.4L15.4,12.0L4.8,20.6Z" />
+</vector>

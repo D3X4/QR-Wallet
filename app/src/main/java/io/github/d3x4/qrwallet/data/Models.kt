@@ -6,11 +6,50 @@ import kotlinx.serialization.Serializable
 enum class QrType(val label: String) {
     UPI("UPI"),
     SOCIAL("Social"),
+    WIFI("Wi-Fi"),
     CONTACT("Contact"),
+    EMAIL("Email"),
+    PHONE("Phone"),
     LOCATION("Location"),
     LINK("Link"),
     TEXT("Text"),
     IMAGE("Image QR")
+}
+
+@Serializable
+enum class QrPatternStyle(val label: String) {
+    SQUARE("Square"),
+    ROUNDED("Rounded"),
+    DOTS("Dots")
+}
+
+@Serializable
+enum class QrEyeStyle(val label: String) {
+    SQUARE("Square"),
+    ROUNDED("Rounded"),
+    CIRCLE("Circle")
+}
+
+@Serializable
+enum class QrIconSize(val label: String, val fraction: Float) {
+    SMALL("Small", 0.14f),
+    MEDIUM("Medium", 0.18f),
+    LARGE("Large", 0.22f)
+}
+
+@Serializable
+enum class QrEcLevel(val label: String) {
+    AUTO("Auto"),
+    M("M · 15%"),
+    Q("Q · 25%"),
+    H("H · 30%")
+}
+
+@Serializable
+enum class QrFrameStyle(val label: String) {
+    NONE("None"),
+    LABEL("Label"),
+    SCAN_ME("Scan Me")
 }
 
 @Serializable
@@ -66,7 +105,8 @@ data class QrIcon(
     companion object {
         val NONE = QrIcon(QrIconKind.NONE, "")
         val PRESET_KEYS = listOf(
-            "upi", "contact", "location", "link", "text",
+            "upi", "gpay", "phonepe", "paytm", "bhim", "cred", "navi", "amazonpay", "mobikwik",
+            "wifi", "contact", "location", "link", "text",
             "whatsapp", "instagram", "facebook", "x", "youtube",
             "telegram", "linkedin", "snapchat", "discord", "github", "reddit"
         )
@@ -126,8 +166,26 @@ data class QrItem(
     val meta: Map<String, String> = emptyMap(),
     val theme: QrTheme = QrTheme.CLASSIC,
     val icon: QrIcon = QrIcon.NONE,
-    val imagePath: String? = null
+    val imagePath: String? = null,
+    val isFavorite: Boolean = false,
+    val patternStyle: QrPatternStyle = QrPatternStyle.SQUARE,
+    val eyeStyle: QrEyeStyle = QrEyeStyle.SQUARE,
+    val customFgArgb: Int? = null,
+    val customBgArgb: Int? = null,
+    val customEyeArgb: Int? = null,
+    val iconSize: QrIconSize = QrIconSize.MEDIUM,
+    val ecLevel: QrEcLevel = QrEcLevel.AUTO,
+    val frameStyle: QrFrameStyle = QrFrameStyle.NONE
 ) {
+    val effectiveFgArgb: Int
+        get() = customFgArgb ?: theme.fgArgb
+
+    val effectiveBgArgb: Int
+        get() = customBgArgb ?: theme.bgArgb
+
+    val effectiveEyeArgb: Int
+        get() = customEyeArgb ?: effectiveFgArgb
+
     val isImageQr: Boolean
         get() = type == QrType.IMAGE
 
@@ -164,6 +222,39 @@ enum class UpdateFrequency(val label: String, val intervalMs: Long?) {
 }
 
 @Serializable
+enum class WidgetAmountTimeout(val label: String, val durationMs: Long?) {
+    OFF("Off", null),
+    MIN_15("15 min", 15L * 60_000L),
+    HOUR_1("1 hour", 60L * 60_000L),
+    MIDNIGHT("Midnight", null);
+
+    fun expiresAt(now: Long): Long? = when (this) {
+        OFF -> null
+        MIN_15, HOUR_1 -> now + durationMs!!
+        MIDNIGHT -> {
+            val cal = java.util.Calendar.getInstance().apply {
+                timeInMillis = now
+                add(java.util.Calendar.DAY_OF_YEAR, 1)
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            cal.timeInMillis
+        }
+    }
+}
+
+@Serializable
+data class ScanHistoryEntry(
+    val id: String,
+    val raw: String,
+    val type: QrType,
+    val label: String,
+    val scannedAt: Long
+)
+
+@Serializable
 data class WalletState(
     val items: List<QrItem> = emptyList(),
     val trash: List<TrashedQrItem> = emptyList(),
@@ -172,11 +263,29 @@ data class WalletState(
     val updateFrequency: UpdateFrequency = UpdateFrequency.DAILY,
     val lastUpdateCheckAt: Long = 0L,
     val lastNotifiedVersion: String = "",
-    val quickAmounts: List<String> = DEFAULT_QUICK_AMOUNTS
+    val quickAmounts: List<String> = DEFAULT_QUICK_AMOUNTS,
+    val widgetAmountTimeout: WidgetAmountTimeout = WidgetAmountTimeout.OFF,
+    val widgetResetSeconds: Int? = null,
+    val saveScanHistory: Boolean = true,
+    val scanHistory: List<ScanHistoryEntry> = emptyList()
 ) {
     companion object {
         val DEFAULT_QUICK_AMOUNTS = listOf("50", "100", "500", "1000")
         const val MAX_QUICK_AMOUNTS = 4
+        const val MAX_SCAN_HISTORY = 50
+        val PRESET_RESET_SECONDS = listOf(60, 180, 300) // 1 min, 3 min, 5 min
+        const val MIN_RESET_SECONDS = 5
+        const val MAX_RESET_SECONDS = 3600 // 60 min
+
+        fun clampResetSeconds(seconds: Int?): Int? =
+            seconds?.coerceIn(MIN_RESET_SECONDS, MAX_RESET_SECONDS)
+
+        fun formatResetDuration(seconds: Int?): String = when {
+            seconds == null -> "Off"
+            seconds < 60 -> "${seconds}s"
+            seconds % 60 == 0 -> "${seconds / 60}m"
+            else -> "${seconds / 60}m ${seconds % 60}s"
+        }
 
         /** Keeps up to [MAX_QUICK_AMOUNTS] valid, unique positive amounts; falls back to defaults if empty. */
         fun sanitizeQuickAmounts(raw: List<String>): List<String> {
@@ -220,4 +329,15 @@ object MetaKeys {
 
     const val LINK_URL = "url"
     const val TEXT_BODY = "text"
+
+    const val WIFI_SSID = "ssid"
+    const val WIFI_PASSWORD = "pwd"
+    const val WIFI_SECURITY = "sec" // "WPA" | "SAE" | "WEP" | "nopass"
+    const val WIFI_HIDDEN = "hidden" // "true" | "false"
+
+    const val EMAIL_TO = "mail_to"
+    const val EMAIL_SUBJECT = "mail_sub"
+    const val EMAIL_BODY = "mail_body"
+
+    const val PHONE_NUMBER = "phone_num"
 }

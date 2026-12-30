@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.d3x4.qrwallet"
         minSdk = 24
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.2.2"
+        versionCode = 6
+        versionName = "1.3.0"
 
         androidResources {
             localeFilters += listOf("en")

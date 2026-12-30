@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,6 +47,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -67,8 +71,13 @@ import androidx.core.content.ContextCompat
 import io.github.d3x4.qrwallet.data.Countries
 import io.github.d3x4.qrwallet.data.MetaKeys
 import io.github.d3x4.qrwallet.data.PayloadBuilder
+import io.github.d3x4.qrwallet.data.QrEcLevel
+import io.github.d3x4.qrwallet.data.QrEyeStyle
+import io.github.d3x4.qrwallet.data.QrFrameStyle
 import io.github.d3x4.qrwallet.data.QrIcon
+import io.github.d3x4.qrwallet.data.QrIconSize
 import io.github.d3x4.qrwallet.data.QrItem
+import io.github.d3x4.qrwallet.data.QrPatternStyle
 import io.github.d3x4.qrwallet.data.QrTheme
 import io.github.d3x4.qrwallet.data.QrType
 import io.github.d3x4.qrwallet.data.SocialPlatform
@@ -77,7 +86,7 @@ import io.github.d3x4.qrwallet.qr.QrGenerator
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun QrFormScreen(
     editing: QrItem?,
@@ -132,6 +141,38 @@ fun QrFormScreen(
     // Link & Text
     var linkUrl by remember { mutableStateOf(initialMeta[MetaKeys.LINK_URL].orEmpty()) }
     var textBody by remember { mutableStateOf(initialMeta[MetaKeys.TEXT_BODY].orEmpty()) }
+
+    // Wi-Fi
+    var wifiSsid by remember { mutableStateOf(initialMeta[MetaKeys.WIFI_SSID].orEmpty()) }
+    var wifiPassword by remember { mutableStateOf(initialMeta[MetaKeys.WIFI_PASSWORD].orEmpty()) }
+    var wifiSecurity by remember { mutableStateOf(initialMeta[MetaKeys.WIFI_SECURITY] ?: "WPA") }
+    var wifiHidden by remember { mutableStateOf(initialMeta[MetaKeys.WIFI_HIDDEN] == "true") }
+
+    // Email & Phone
+    var emailTo by remember { mutableStateOf(initialMeta[MetaKeys.EMAIL_TO].orEmpty()) }
+    var emailSubject by remember { mutableStateOf(initialMeta[MetaKeys.EMAIL_SUBJECT].orEmpty()) }
+    var emailBody by remember { mutableStateOf(initialMeta[MetaKeys.EMAIL_BODY].orEmpty()) }
+    var phoneNumber by remember { mutableStateOf(initialMeta[MetaKeys.PHONE_NUMBER].orEmpty()) }
+
+    // Progressive QR customization (all default to classic readable settings)
+    var showAdvancedStyle by remember {
+        mutableStateOf(
+            editing != null && (
+                editing.patternStyle != QrPatternStyle.SQUARE ||
+                    editing.eyeStyle != QrEyeStyle.SQUARE ||
+                    editing.customEyeArgb != null ||
+                    editing.iconSize != QrIconSize.MEDIUM ||
+                    editing.ecLevel != QrEcLevel.AUTO ||
+                    editing.frameStyle != QrFrameStyle.NONE
+                )
+        )
+    }
+    var patternStyle by remember { mutableStateOf(editing?.patternStyle ?: QrPatternStyle.SQUARE) }
+    var eyeStyle by remember { mutableStateOf(editing?.eyeStyle ?: QrEyeStyle.SQUARE) }
+    var customEyeArgb by remember { mutableStateOf(editing?.customEyeArgb) }
+    var iconSize by remember { mutableStateOf(editing?.iconSize ?: QrIconSize.MEDIUM) }
+    var ecLevel by remember { mutableStateOf(editing?.ecLevel ?: QrEcLevel.AUTO) }
+    var frameStyle by remember { mutableStateOf(editing?.frameStyle ?: QrFrameStyle.NONE) }
 
     // Static Image QR
     var imagePath by remember { mutableStateOf(editing?.imagePath) }
@@ -192,6 +233,13 @@ fun QrFormScreen(
             PayloadBuilder.validateSocialHandle(socialPlatform, socialHandle)
         }
         QrType.CONTACT -> if (cName.isBlank()) "Contact name is required" else null
+        QrType.EMAIL -> if (emailTo.isBlank() || !emailTo.contains('@')) "Enter a valid email address" else null
+        QrType.PHONE -> if (phoneNumber.filter { it.isDigit() }.length < 5) "Enter a valid phone number" else null
+        QrType.WIFI -> when {
+            wifiSsid.isBlank() -> "Network name (SSID) is required"
+            wifiSecurity != "nopass" && wifiPassword.isEmpty() -> "Enter password or choose Open"
+            else -> null
+        }
         QrType.LOCATION -> if (locMode == "link") {
             if (locLink.isBlank()) "Paste a Google Maps link" else null
         } else {
@@ -225,6 +273,14 @@ fun QrFormScreen(
                 phone = Countries.fullE164(cCountry, cPhone),
                 email = cEmail,
                 org = cOrg
+            )
+            QrType.EMAIL -> PayloadBuilder.buildEmail(emailTo, emailSubject, emailBody)
+            QrType.PHONE -> PayloadBuilder.buildPhone(phoneNumber)
+            QrType.WIFI -> PayloadBuilder.buildWifi(
+                ssid = wifiSsid,
+                password = wifiPassword,
+                security = wifiSecurity,
+                hidden = wifiHidden
             )
             QrType.LOCATION -> if (locMode == "link") {
                 PayloadBuilder.normalizeUrl(locLink)
@@ -275,6 +331,20 @@ fun QrFormScreen(
                 MetaKeys.CONTACT_EMAIL to cEmail.trim(),
                 MetaKeys.CONTACT_ORG to cOrg.trim()
             )
+            QrType.WIFI -> mapOf(
+                MetaKeys.WIFI_SSID to wifiSsid.trim(),
+                MetaKeys.WIFI_PASSWORD to if (wifiSecurity == "nopass") "" else wifiPassword,
+                MetaKeys.WIFI_SECURITY to wifiSecurity,
+                MetaKeys.WIFI_HIDDEN to wifiHidden.toString()
+            )
+            QrType.EMAIL -> mapOf(
+                MetaKeys.EMAIL_TO to emailTo.trim(),
+                MetaKeys.EMAIL_SUBJECT to emailSubject.trim(),
+                MetaKeys.EMAIL_BODY to emailBody.trim()
+            )
+            QrType.PHONE -> mapOf(
+                MetaKeys.PHONE_NUMBER to phoneNumber.trim()
+            )
             QrType.LOCATION -> mapOf(
                 MetaKeys.LOC_MODE to locMode,
                 MetaKeys.LOC_LINK to locLink.trim(),
@@ -295,7 +365,16 @@ fun QrFormScreen(
             meta = meta,
             theme = if (type == QrType.IMAGE) QrTheme.CLASSIC else theme,
             icon = if (iconDroppedWarning) QrIcon.NONE else icon,
-            imagePath = if (type == QrType.IMAGE) imagePath else null
+            imagePath = if (type == QrType.IMAGE) imagePath else null,
+            isFavorite = editing?.isFavorite ?: false,
+            patternStyle = if (type == QrType.IMAGE) QrPatternStyle.SQUARE else patternStyle,
+            eyeStyle = if (type == QrType.IMAGE) QrEyeStyle.SQUARE else eyeStyle,
+            customFgArgb = editing?.customFgArgb,
+            customBgArgb = editing?.customBgArgb,
+            customEyeArgb = if (type == QrType.IMAGE) null else customEyeArgb,
+            iconSize = iconSize,
+            ecLevel = ecLevel,
+            frameStyle = if (type == QrType.IMAGE) QrFrameStyle.NONE else frameStyle
         )
         onSave(item, isNew)
     }
@@ -599,6 +678,85 @@ fun QrFormScreen(
                     }
                 }
 
+                QrType.WIFI -> {
+                    LabeledInput(
+                        title = "Network name (SSID) *",
+                        value = wifiSsid,
+                        onValueChange = { wifiSsid = it },
+                        placeholder = "HomeWiFi",
+                        error = if (showErrors && wifiSsid.isBlank()) "Network name is required" else null
+                    )
+                    SectionLabel("Security")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("WPA" to "WPA/WPA2/WPA3", "WEP" to "WEP", "nopass" to "Open").forEach { (key, label) ->
+                            FilterChip(
+                                selected = wifiSecurity == key || (key == "WPA" && wifiSecurity == "SAE"),
+                                onClick = { wifiSecurity = key },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                    if (wifiSecurity != "nopass") {
+                        LabeledInput(
+                            title = "Password *",
+                            value = wifiPassword,
+                            onValueChange = { wifiPassword = it },
+                            placeholder = "Wi-Fi password",
+                            error = if (showErrors && wifiPassword.isEmpty()) "Password is required" else null
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Hidden network",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Switch(
+                            checked = wifiHidden,
+                            onCheckedChange = { wifiHidden = it }
+                        )
+                    }
+                }
+
+                QrType.EMAIL -> {
+                    LabeledInput(
+                        title = "Email address *",
+                        value = emailTo,
+                        onValueChange = { emailTo = it },
+                        placeholder = "name@example.com",
+                        keyboardType = KeyboardType.Email,
+                        error = if (showErrors && (emailTo.isBlank() || !emailTo.contains('@'))) "Enter a valid email address" else null
+                    )
+                    LabeledInput(
+                        title = "Subject (optional)",
+                        value = emailSubject,
+                        onValueChange = { emailSubject = it },
+                        placeholder = "Hello"
+                    )
+                    LabeledInput(
+                        title = "Message (optional)",
+                        value = emailBody,
+                        onValueChange = { emailBody = it },
+                        placeholder = "Prefilled message",
+                        singleLine = false,
+                        minLines = 2
+                    )
+                }
+
+                QrType.PHONE -> {
+                    LabeledInput(
+                        title = "Phone number *",
+                        value = phoneNumber,
+                        onValueChange = { phoneNumber = it },
+                        placeholder = "+91 98765 43210",
+                        keyboardType = KeyboardType.Phone,
+                        error = if (showErrors && phoneNumber.filter { it.isDigit() }.length < 5) "Enter a valid phone number" else null
+                    )
+                }
+
                 QrType.LINK -> {
                     LabeledInput(
                         title = "URL *",
@@ -694,6 +852,18 @@ fun QrFormScreen(
                                 locLat = detected.meta[MetaKeys.LOC_LAT].orEmpty()
                                 locLng = detected.meta[MetaKeys.LOC_LNG].orEmpty()
                             }
+                            QrType.WIFI -> {
+                                wifiSsid = detected.meta[MetaKeys.WIFI_SSID].orEmpty()
+                                wifiPassword = detected.meta[MetaKeys.WIFI_PASSWORD].orEmpty()
+                                wifiSecurity = detected.meta[MetaKeys.WIFI_SECURITY] ?: "WPA"
+                                wifiHidden = detected.meta[MetaKeys.WIFI_HIDDEN] == "true"
+                            }
+                            QrType.CONTACT -> {
+                                cName = detected.meta[MetaKeys.CONTACT_NAME].orEmpty()
+                                cPhone = detected.meta[MetaKeys.CONTACT_PHONE].orEmpty()
+                                cEmail = detected.meta[MetaKeys.CONTACT_EMAIL].orEmpty()
+                                cOrg = detected.meta[MetaKeys.CONTACT_ORG].orEmpty()
+                            }
                             QrType.LINK -> linkUrl = detected.payload
                             else -> Unit
                         }
@@ -781,6 +951,126 @@ fun QrFormScreen(
                         syncKey = "$type:${socialPlatform.name}",
                         onIconChange = { icon = it; iconTouched = true }
                     )
+
+                    if (type != QrType.IMAGE) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showAdvancedStyle = !showAdvancedStyle }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Customize pattern, eyes & export",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Icon(
+                                Icons.Default.KeyboardArrowDown,
+                                contentDescription = if (showAdvancedStyle) "Collapse" else "Expand",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        if (showAdvancedStyle) {
+                            Text("Pattern style", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                QrPatternStyle.entries.forEach { style ->
+                                    FilterChip(
+                                        selected = patternStyle == style,
+                                        onClick = { patternStyle = style },
+                                        label = { Text(style.label) }
+                                    )
+                                }
+                            }
+
+                            Text("Corner eyes", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                QrEyeStyle.entries.forEach { style ->
+                                    FilterChip(
+                                        selected = eyeStyle == style,
+                                        onClick = { eyeStyle = style },
+                                        label = { Text(style.label) }
+                                    )
+                                }
+                            }
+
+                            Text("Eye color", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val eyeSwatches = listOf(
+                                null to "Match",
+                                0xFF000000.toInt() to "Black",
+                                0xFF0E5E73.toInt() to "Teal",
+                                0xFF312E81.toInt() to "Indigo",
+                                0xFF0A3622.toInt() to "Forest",
+                                0xFF7F1D1D.toInt() to "Crimson"
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(eyeSwatches) { (argb, label) ->
+                                    val selected = customEyeArgb == argb
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.clickable { customEyeArgb = argb }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(argb ?: theme.fgArgb))
+                                                .border(
+                                                    width = if (selected) 3.dp else 1.dp,
+                                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.outlineVariant,
+                                                    shape = CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (selected) {
+                                                Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+
+                            if (icon.isActive) {
+                                Text("Center icon size", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    QrIconSize.entries.forEach { sz ->
+                                        FilterChip(
+                                            selected = iconSize == sz,
+                                            onClick = { iconSize = sz },
+                                            label = { Text(sz.label) }
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text("Error correction", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                QrEcLevel.entries.forEach { lv ->
+                                    FilterChip(
+                                        selected = ecLevel == lv,
+                                        onClick = { ecLevel = lv },
+                                        label = { Text(lv.label) }
+                                    )
+                                }
+                            }
+
+                            Text("Export frame", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                QrFrameStyle.entries.forEach { fr ->
+                                    FilterChip(
+                                        selected = frameStyle == fr,
+                                        onClick = { frameStyle = fr },
+                                        label = { Text(fr.label) }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -801,7 +1091,12 @@ fun QrFormScreen(
                             payload = previewPayload,
                             contentDescription = "Preview",
                             theme = theme,
+                            customEyeArgb = if (type == QrType.IMAGE) null else customEyeArgb,
+                            patternStyle = if (type == QrType.IMAGE) QrPatternStyle.SQUARE else patternStyle,
+                            eyeStyle = if (type == QrType.IMAGE) QrEyeStyle.SQUARE else eyeStyle,
                             icon = if (type == QrType.IMAGE) QrIcon.NONE else icon,
+                            iconSize = iconSize,
+                            ecLevel = ecLevel,
                             imagePath = if (type == QrType.IMAGE) imagePath else null,
                             modifier = Modifier.size(192.dp),
                             targetPx = 720,

@@ -4,6 +4,8 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
@@ -12,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,16 +22,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,12 +57,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.d3x4.qrwallet.MainActivity
+import io.github.d3x4.qrwallet.R
 import io.github.d3x4.qrwallet.data.PayloadBuilder
 import io.github.d3x4.qrwallet.data.WalletRepository
 import io.github.d3x4.qrwallet.data.WalletState
@@ -61,13 +79,16 @@ import kotlinx.coroutines.launch
 
 /**
  * Lightweight translucent floating dialog Activity for zero-lag amount entry directly
- * from a dynamic UPI home-screen widget. Renders frame-1 from Intent extras without
- * waiting on DataStore.
+ * from a dynamic UPI home-screen widget. Supports exact countdown timers (1m / 3m / 5m
+ * or custom 5s–60m); when no timer is selected, the amount stays until manually cleared.
  */
 class WidgetAmountActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Ensure a spacious centered card width across all OEM launchers/themes
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        window.setGravity(Gravity.CENTER)
         handleIntent(intent)
     }
 
@@ -97,13 +118,20 @@ class WidgetAmountActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
                 val repo = remember { WalletRepository(applicationContext) }
                 val focusRequester = remember { FocusRequester() }
-                var amount by remember(appWidgetId, initialAmount) { mutableStateOf(initialAmount) }
+                // Always start empty so user can type a fresh amount immediately; if an amount was set, auto-clear it
+                var amount by remember(appWidgetId) { mutableStateOf("") }
                 var error by remember { mutableStateOf<String?>(null) }
                 var quickAmounts by remember { mutableStateOf(WalletState.DEFAULT_QUICK_AMOUNTS) }
                 var showQuickEditor by remember { mutableStateOf(false) }
+                // Default countdown timer is 3M (180s); user can switch to Off / 1m / 5m / Custom
+                var selectedTimeoutSeconds by remember { mutableStateOf<Int?>(180) }
+                var showCustomTimeout by remember { mutableStateOf(false) }
 
-                LaunchedEffect(Unit) {
+                LaunchedEffect(appWidgetId, initialAmount) {
                     runCatching { focusRequester.requestFocus() }
+                    if (initialAmount.isNotBlank()) {
+                        QrWidgetUpdater.clearWidgetAmount(applicationContext, appWidgetId)
+                    }
                     quickAmounts = WalletState.sanitizeQuickAmounts(repo.getState().quickAmounts)
                 }
 
@@ -117,44 +145,77 @@ class WidgetAmountActivity : ComponentActivity() {
                         }
                     }
                     scope.launch {
-                        QrWidgetUpdater.updateWidgetAmount(applicationContext, appWidgetId, clean)
+                        // Countdown starts only when the user explicitly selects a timeout
+                        val expiresAt = if (clean.isNotEmpty() && selectedTimeoutSeconds != null) {
+                            System.currentTimeMillis() + selectedTimeoutSeconds!! * 1000L
+                        } else null
+                        QrWidgetUpdater.updateWidgetAmount(
+                            applicationContext,
+                            appWidgetId,
+                            clean,
+                            expiresAt = expiresAt
+                        )
                         finish()
                     }
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(30.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                    tonalElevation = 6.dp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    tonalElevation = 8.dp,
+                    shadowElevation = 12.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        // Subtle top pill accent
+                        Box(
+                            modifier = Modifier
+                                .width(36.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                        )
+
+                        // Left: official monochrome UPI pill | Right: payee name + UPI ID below
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(AmberAccent),
-                                contentAlignment = Alignment.Center
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = AmberAccent
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_upi_logo),
+                                        contentDescription = "UPI",
+                                        tint = AmberOnAccent,
+                                        modifier = Modifier.width(50.dp).height(14.dp)
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "₹",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AmberOnAccent
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
                                     text = qrName,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -171,101 +232,279 @@ class WidgetAmountActivity : ComponentActivity() {
                             }
                         }
 
-                        OutlinedTextField(
-                            value = amount,
-                            onValueChange = { amount = it; error = null },
-                            prefix = { Text("₹ ", fontWeight = FontWeight.Bold) },
-                            placeholder = {
-                                Text(
-                                    text = "0.00",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                )
-                            },
-                            isError = error != null,
-                            supportingText = error?.let { msg -> { Text(msg) } },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Decimal,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(onDone = { applyAmount(amount) }),
-                            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
-                        )
-
-                        Row(
+                        // Hero centered amount input box
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
-                                text = "Quick amounts",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { showQuickEditor = true }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(
+                                    width = 1.5.dp,
+                                    color = if (error != null) MaterialTheme.colorScheme.error else AmberAccent.copy(alpha = 0.85f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(
-                                    Icons.Default.Edit,
-                                    contentDescription = "Customize quick amounts",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { runCatching { focusRequester.requestFocus() } }
+                                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            text = "₹",
+                                            style = MaterialTheme.typography.headlineMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (amount.isEmpty()) {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                            } else {
+                                                AmberAccent
+                                            }
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Box(contentAlignment = Alignment.Center) {
+                                            if (amount.isEmpty()) {
+                                                Text(
+                                                    text = "0.00",
+                                                    style = MaterialTheme.typography.headlineLarge.copy(
+                                                        fontWeight = FontWeight.Bold,
+                                                        letterSpacing = 0.5.sp
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                                )
+                                            }
+                                            BasicTextField(
+                                                value = amount,
+                                                onValueChange = { raw ->
+                                                    val filtered = raw.filter { it.isDigit() || it == '.' }
+                                                    if (filtered.count { it == '.' } <= 1) {
+                                                        amount = filtered
+                                                        error = null
+                                                    }
+                                                },
+                                                singleLine = true,
+                                                textStyle = MaterialTheme.typography.headlineLarge.copy(
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    fontWeight = FontWeight.Bold,
+                                                    textAlign = TextAlign.Center,
+                                                    letterSpacing = 0.5.sp
+                                                ),
+                                                cursorBrush = SolidColor(AmberAccent),
+                                                keyboardOptions = KeyboardOptions(
+                                                    keyboardType = KeyboardType.Decimal,
+                                                    imeAction = ImeAction.Done
+                                                ),
+                                                keyboardActions = KeyboardActions(onDone = { applyAmount(amount) }),
+                                                modifier = Modifier
+                                                    .widthIn(min = 24.dp, max = 220.dp)
+                                                    .focusRequester(focusRequester)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            error?.let { msg ->
                                 Text(
-                                    text = "Edit",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Medium
+                                    text = msg,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }
 
-                        // Single-line pill presets avoid wrapping/clipping on 320 dp or 1.3x font scale
-                        Row(
+                        // Quick amounts section (evenly centered row + subtle Edit pill)
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            quickAmounts.forEach { preset ->
-                                val selected = amount.trim() == preset
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Quick amounts",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (selected) AmberAccent else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = if (selected) null else BorderStroke(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                                    ),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     modifier = Modifier
-                                        .weight(1f)
                                         .clip(CircleShape)
-                                        .clickable {
-                                            amount = preset
-                                            error = null
-                                            applyAmount(preset)
-                                        }
+                                        .clickable { showQuickEditor = true }
                                 ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp)
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = "₹$preset",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) AmberOnAccent else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                        Icon(
+                                            Icons.Default.Edit,
+                                            contentDescription = "Customize quick amounts",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(13.dp)
                                         )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = "Edit",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                quickAmounts.forEach { preset ->
+                                    val selected = amount.trim() == preset
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (selected) AmberAccent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        border = if (selected) null else BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                amount = preset
+                                                error = null
+                                                applyAmount(preset)
+                                            }
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "₹$preset",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                color = if (selected) AmberOnAccent else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
 
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                        // Single-row segmented control for Auto-reset timer (no orphan wrap!)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_schedule),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Auto-reset: ${WalletState.formatResetDuration(selectedTimeoutSeconds)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                val isCustom = selectedTimeoutSeconds != null &&
+                                    selectedTimeoutSeconds !in WalletState.PRESET_RESET_SECONDS
+                                val options: List<Triple<String, Boolean, () -> Unit>> = buildList {
+                                    add(Triple("Off", selectedTimeoutSeconds == null) {
+                                        selectedTimeoutSeconds = null
+                                    })
+                                    WalletState.PRESET_RESET_SECONDS.forEach { sec ->
+                                        add(Triple("${sec / 60}m", selectedTimeoutSeconds == sec) {
+                                            selectedTimeoutSeconds = sec
+                                        })
+                                    }
+                                    add(
+                                        Triple(
+                                            if (isCustom) WalletState.formatResetDuration(selectedTimeoutSeconds)
+                                            else "Custom",
+                                            isCustom
+                                        ) { showCustomTimeout = true }
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    options.forEach { (label, selected, onClick) ->
+                                        val isCustomSlot = label == "Custom" || isCustom && selected
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                            },
+                                            modifier = Modifier
+                                                .weight(if (isCustomSlot) 1.25f else 1f)
+                                                .clip(CircleShape)
+                                                .clickable(onClick = onClick)
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (selected) {
+                                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(2.dp))
+
+                        // Primary CTA
                         Button(
                             onClick = { applyAmount(amount) },
                             shape = CircleShape,
@@ -273,25 +512,63 @@ class WidgetAmountActivity : ComponentActivity() {
                                 containerColor = AmberAccent,
                                 contentColor = AmberOnAccent
                             ),
-                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
-                            Text("Update widget", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Update widget",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
 
+                        // Symmetrical 50/50 bottom actions (always visible & legible above keyboard)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (initialAmount.isNotBlank()) {
-                                TextButton(onClick = { applyAmount(null) }) {
-                                    Text("Clear amount")
+                                OutlinedButton(
+                                    onClick = { applyAmount(null) },
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.weight(1f).height(42.dp)
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_reset),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Clear",
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
                                 }
                             } else {
-                                TextButton(onClick = { finish() }) {
-                                    Text("Cancel")
+                                OutlinedButton(
+                                    onClick = { finish() },
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.weight(1f).height(42.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Cancel",
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
                                 }
                             }
-                            TextButton(
+                            FilledTonalButton(
                                 onClick = {
                                     val clean = amount.trim().takeIf {
                                         it.isNotEmpty() && PayloadBuilder.validateAmount(it, true) == null
@@ -306,12 +583,96 @@ class WidgetAmountActivity : ComponentActivity() {
                                     }
                                     startActivity(open)
                                     finish()
-                                }
+                                },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier.weight(1f).height(42.dp)
                             ) {
-                                Text("Full screen")
+                                Icon(
+                                    painterResource(R.drawable.ic_fullscreen),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Full screen",
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
+                }
+
+                if (showCustomTimeout) {
+                    var valueText by remember { mutableStateOf((selectedTimeoutSeconds ?: 30).toString()) }
+                    var useMinutes by remember {
+                        mutableStateOf((selectedTimeoutSeconds ?: 0) >= 60 && (selectedTimeoutSeconds ?: 0) % 60 == 0)
+                    }
+                    var inputErr by remember { mutableStateOf<String?>(null) }
+
+                    AlertDialog(
+                        onDismissRequest = { showCustomTimeout = false },
+                        title = { Text("Custom auto-reset") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = "Choose between 5 seconds and 60 minutes.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = !useMinutes,
+                                        onClick = {
+                                            useMinutes = false
+                                            inputErr = null
+                                        },
+                                        label = { Text("Seconds") }
+                                    )
+                                    FilterChip(
+                                        selected = useMinutes,
+                                        onClick = {
+                                            useMinutes = true
+                                            inputErr = null
+                                        },
+                                        label = { Text("Minutes") }
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = valueText,
+                                    onValueChange = {
+                                        valueText = it.filter(Char::isDigit)
+                                        inputErr = null
+                                    },
+                                    label = { Text(if (useMinutes) "Minutes (1–60)" else "Seconds (5–3600)") },
+                                    isError = inputErr != null,
+                                    supportingText = inputErr?.let { m -> { Text(m) } },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    val n = valueText.toIntOrNull()
+                                    val totalSec = if (n == null) null else if (useMinutes) n * 60 else n
+                                    if (totalSec == null || totalSec !in WalletState.MIN_RESET_SECONDS..WalletState.MAX_RESET_SECONDS) {
+                                        inputErr = if (useMinutes) "Enter 1 to 60 minutes" else "Enter 5 to 3600 seconds"
+                                    } else {
+                                        selectedTimeoutSeconds = totalSec
+                                        showCustomTimeout = false
+                                    }
+                                }
+                            ) { Text("Set timer") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showCustomTimeout = false }) { Text("Cancel") }
+                        }
+                    )
                 }
 
                 if (showQuickEditor) {

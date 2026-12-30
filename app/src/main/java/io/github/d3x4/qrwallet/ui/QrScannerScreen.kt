@@ -40,17 +40,28 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -72,11 +83,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -91,6 +105,7 @@ import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import io.github.d3x4.qrwallet.R
+import io.github.d3x4.qrwallet.data.ScanHistoryEntry
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
@@ -99,13 +114,34 @@ import kotlin.math.abs
  * Uses reusable YUV buffers, ROI center-crop decoding, tap-to-focus, and alternating
  * GlobalHistogram / Hybrid / inverted passes for fast, smooth detection.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QrScannerScreen(
+    scanHistory: List<ScanHistoryEntry>,
+    saveScanHistory: Boolean,
+    onToggleSaveHistory: (Boolean) -> Unit,
     onResult: (String) -> Unit,
+    onDeleteHistory: (String) -> Unit,
+    onClearHistory: () -> Unit,
     onPickImage: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var showHistory by remember { mutableStateOf(false) }
+    var confirmClearHistory by remember { mutableStateOf(false) }
+    var pendingDeleteHistoryId by remember { mutableStateOf<String?>(null) }
+    var copiedHistoryId by remember { mutableStateOf<String?>(null) }
+    val overlayOpen = showHistory || confirmClearHistory || pendingDeleteHistoryId != null
+    LaunchedEffect(showHistory) {
+        if (!showHistory) copiedHistoryId = null
+    }
+    LaunchedEffect(copiedHistoryId) {
+        if (copiedHistoryId != null) {
+            kotlinx.coroutines.delay(2_000L)
+            copiedHistoryId = null
+        }
+    }
     var hasPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -126,7 +162,13 @@ fun QrScannerScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         if (hasPermission) {
-            CameraPreviewScanner(onDecoded = onResult, onPickImage = onPickImage, onBack = onBack)
+            CameraPreviewScanner(
+                paused = overlayOpen,
+                onDecoded = onResult,
+                onPickImage = onPickImage,
+                onOpenHistory = { showHistory = true },
+                onBack = onBack
+            )
         } else {
             Column(
                 modifier = Modifier
@@ -166,17 +208,215 @@ fun QrScannerScreen(
                     Text("Scan from image", color = Color.White)
                 }
                 Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = { showHistory = true }) {
+                    Icon(painterResource(R.drawable.ic_schedule), null, Modifier.size(18.dp), tint = Color.White)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Scan history", color = Color.White)
+                }
+                Spacer(Modifier.height(10.dp))
                 FilledTonalButton(onClick = onBack) { Text("Back") }
             }
         }
+    }
+
+    if (showHistory) {
+        ModalBottomSheet(onDismissRequest = { showHistory = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Scan history",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (scanHistory.isNotEmpty()) {
+                        TextButton(onClick = { confirmClearHistory = true }) {
+                            Text("Clear all", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Save scan history",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Stored locally on this device only",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = saveScanHistory,
+                        onCheckedChange = onToggleSaveHistory
+                    )
+                }
+                if (scanHistory.isEmpty()) {
+                    Text(
+                        text = "Scanned QR codes will appear here for quick access.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.height(360.dp)
+                    ) {
+                        items(scanHistory, key = { it.id }) { entry ->
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    QrTypeIcon(
+                                        type = entry.type,
+                                        modifier = Modifier.size(20.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = entry.label,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${entry.type.label} · ${formatRelativeTime(entry.scannedAt)} · ${entry.raw}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    val isCopied = copiedHistoryId == entry.id
+                                    IconButton(
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(entry.raw))
+                                            copiedHistoryId = entry.id
+                                        },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        if (isCopied) {
+                                            Icon(
+                                                Icons.Default.Check,
+                                                contentDescription = "Copied",
+                                                modifier = Modifier.size(18.dp),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        } else {
+                                            Icon(
+                                                painterResource(R.drawable.ic_copy),
+                                                contentDescription = "Copy",
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            showHistory = false
+                                            onResult(entry.raw)
+                                        },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            painterResource(R.drawable.ic_open_in_new),
+                                            contentDescription = "Add QR",
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { pendingDeleteHistoryId = entry.id },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = "Delete",
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pendingDeleteHistoryId?.let { id ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteHistoryId = null },
+            title = { Text("Delete item?") },
+            text = { Text("Are you sure you want to delete this item?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeleteHistoryId = null
+                        onDeleteHistory(id)
+                    }
+                ) {
+                    Text("Yes", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteHistoryId = null }) { Text("No") }
+            }
+        )
+    }
+
+    if (confirmClearHistory) {
+        AlertDialog(
+            onDismissRequest = { confirmClearHistory = false },
+            title = { Text("Clear scan history?") },
+            text = { Text("Are you sure you want to delete all scan history items?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearHistory = false
+                        onClearHistory()
+                    }
+                ) {
+                    Text("Yes", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearHistory = false }) { Text("No") }
+            }
+        )
     }
 }
 
 @SuppressLint("MissingPermission")
 @Composable
 private fun CameraPreviewScanner(
+    paused: Boolean,
     onDecoded: (String) -> Unit,
     onPickImage: () -> Unit,
+    onOpenHistory: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -206,6 +446,10 @@ private fun CameraPreviewScanner(
             onFlashAvailable = { hasFlash = it },
             onError = { cameraError = it }
         )
+    }
+
+    LaunchedEffect(paused) {
+        controller.setPaused(paused)
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -293,27 +537,37 @@ private fun CameraPreviewScanner(
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold
             )
-            if (hasFlash) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (torchEnabled) Color(0xFF06D0F2) else Color.Black.copy(alpha = 0.45f)
-                ) {
-                    IconButton(
-                        onClick = {
-                            torchEnabled = !torchEnabled
-                            controller.setTorch(torchEnabled)
-                        }
-                    ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.45f)) {
+                    IconButton(onClick = onOpenHistory) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_flash),
-                            contentDescription = if (torchEnabled) "Turn flash off" else "Turn flash on",
-                            tint = if (torchEnabled) Color(0xFF06303B) else Color.White,
+                            painter = painterResource(R.drawable.ic_schedule),
+                            contentDescription = "Scan history",
+                            tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                 }
-            } else {
-                Spacer(Modifier.size(48.dp))
+                if (hasFlash) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (torchEnabled) Color(0xFF06D0F2) else Color.Black.copy(alpha = 0.45f)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                torchEnabled = !torchEnabled
+                                controller.setTorch(torchEnabled)
+                            }
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_flash),
+                                contentDescription = if (torchEnabled) "Turn flash off" else "Turn flash on",
+                                tint = if (torchEnabled) Color(0xFF06303B) else Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -368,8 +622,13 @@ private class Camera2QrController(
 
     private val delivered = AtomicBoolean(false)
     private val decoding = AtomicBoolean(false)
+    private val paused = AtomicBoolean(false)
     private var lastFrameMs = 0L
     private var frameCount = 0
+
+    fun setPaused(isPaused: Boolean) {
+        paused.set(isPaused)
+    }
 
     // Reusable buffers eliminate per-frame allocations and GC jitter
     private var rawYBuf = ByteArray(0)
@@ -535,7 +794,7 @@ private class Camera2QrController(
 
     private fun analyzeLatestFrame(ir: ImageReader) {
         val image = ir.acquireLatestImage() ?: return
-        if (delivered.get() || !decoding.compareAndSet(false, true)) {
+        if (paused.get() || delivered.get() || !decoding.compareAndSet(false, true)) {
             image.close()
             return
         }
@@ -666,5 +925,16 @@ private class Camera2QrController(
         runCatching { imageReader?.close() }; imageReader = null
         previewRequestBuilder = null
         runCatching { thread?.quitSafely() }; thread = null; handler = null
+    }
+}
+
+private fun formatRelativeTime(timestampMs: Long): String {
+    val diffMs = (System.currentTimeMillis() - timestampMs).coerceAtLeast(0L)
+    val mins = diffMs / 60_000L
+    return when {
+        mins < 1L -> "Just now"
+        mins < 60L -> "${mins}m ago"
+        mins < 1_440L -> "${mins / 60L}h ago"
+        else -> "${mins / 1_440L}d ago"
     }
 }
