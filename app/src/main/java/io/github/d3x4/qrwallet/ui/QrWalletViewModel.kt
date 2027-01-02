@@ -47,6 +47,7 @@ data class UiState(
     val appTheme: AppThemeMode = AppThemeMode.SYSTEM,
     val quickAmounts: List<String> = WalletState.DEFAULT_QUICK_AMOUNTS,
     val widgetAmountTimeout: WidgetAmountTimeout = WidgetAmountTimeout.OFF,
+    val widgetResetSeconds: Int? = WalletState.DEFAULT_RESET_SECONDS,
     val saveScanHistory: Boolean = true,
     val scanHistory: List<ScanHistoryEntry> = emptyList(),
     val updateFrequency: UpdateFrequency = UpdateFrequency.DAILY,
@@ -106,6 +107,7 @@ class QrWalletViewModel(application: Application) : AndroidViewModel(application
             appTheme = wallet.appTheme,
             quickAmounts = WalletState.sanitizeQuickAmounts(wallet.quickAmounts),
             widgetAmountTimeout = wallet.widgetAmountTimeout,
+            widgetResetSeconds = WalletState.clampResetSeconds(wallet.widgetResetSeconds),
             saveScanHistory = wallet.saveScanHistory,
             scanHistory = wallet.scanHistory,
             updateFrequency = wallet.updateFrequency,
@@ -212,6 +214,11 @@ class QrWalletViewModel(application: Application) : AndroidViewModel(application
 
     fun setWidgetAmountTimeout(timeout: WidgetAmountTimeout) {
         viewModelScope.launch { repo.updateState { it.copy(widgetAmountTimeout = timeout) } }
+    }
+
+    fun setWidgetResetSeconds(seconds: Int?) {
+        val clean = WalletState.clampResetSeconds(seconds)
+        viewModelScope.launch { repo.updateState { it.copy(widgetResetSeconds = clean) } }
     }
 
     fun toggleFavorite(item: QrItem) {

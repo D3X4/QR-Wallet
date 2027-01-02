@@ -152,18 +152,28 @@ class QrWidget : GlanceAppWidget() {
 
             // Wide mode only for true horizontal widgets; otherwise render a clean full-bleed rounded card
             val isWide = size.width >= 210.dp && size.width >= size.height * 1.42f && size.height >= 100.dp
-            val showLabel = size.height >= 106.dp
-            val showAmountBtn = item?.isDynamicUpi == true && size.height >= 120.dp &&
-                appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
+            val outerPadH = 8.dp
+            val outerPadV = 6.dp
+            val showLabel = size.height >= (if (!isWide && hasMultiple) 130.dp else 108.dp)
+            val showAmountBtn = item?.isDynamicUpi == true &&
+                appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID &&
+                size.height >= (if (isWide) (if (hasMultiple) 130.dp else 104.dp) else if (hasMultiple) 160.dp else 136.dp)
 
             val qrSizeDp: Dp = if (isWide) {
-                min(size.height - 20.dp, size.width * 0.45f).coerceAtLeast(64.dp)
+                min(size.height - outerPadV * 2, size.width * 0.45f).coerceAtLeast(64.dp)
             } else {
-                val reserved = 20.dp +
-                    (if (showLabel) 19.dp else 0.dp) +
+                // Honest per-section vertical budget (+4dp safety buffer) so bottom buttons never crop
+                val reserved = (outerPadV * 2) +
+                    (if (showLabel) 22.dp else 0.dp) +
                     (if (showAmountBtn) 34.dp else 0.dp) +
-                    (if (hasMultiple) 26.dp else 0.dp)
-                min(size.width - 20.dp, size.height - reserved).coerceAtLeast(64.dp)
+                    (if (hasMultiple) 34.dp else 0.dp) +
+                    4.dp
+                min(size.width - outerPadH * 2, size.height - reserved).coerceAtLeast(60.dp)
+            }
+            val controlsWidthDp: Dp = if (qrSizeDp < 130.dp) {
+                (size.width - outerPadH * 2).coerceAtLeast(qrSizeDp)
+            } else {
+                qrSizeDp
             }
             val density = context.resources.displayMetrics.density
             // Stay <= 480 px to respect RemoteViews Binder transaction limits
@@ -184,13 +194,13 @@ class QrWidget : GlanceAppWidget() {
                     }
                 }
 
-                // Clean full-bleed rounded card matching the earlier stable build (concentric 24dp outer / 14dp inner plate)
+                // Clean full-bleed rounded card (concentric 22dp outer / 14dp inner plate)
                 Box(
                     modifier = GlanceModifier
                         .fillMaxSize()
-                        .cornerRadius(24.dp)
+                        .cornerRadius(22.dp)
                         .background(GlanceTheme.colors.widgetBackground)
-                        .padding(10.dp),
+                        .padding(horizontal = outerPadH, vertical = outerPadV),
                     contentAlignment = Alignment.Center
                 ) {
                     if (item == null) {
@@ -341,14 +351,18 @@ class QrWidget : GlanceAppWidget() {
                                             )
                                         }
                                         if (hasMultiple) {
-                                            Spacer(GlanceModifier.height(4.dp))
-                                            SwitchQrBar(current = currentIndex + 1, total = qrIds.size)
+                                            Spacer(GlanceModifier.height(5.dp))
+                                            SwitchQrBar(
+                                                current = currentIndex + 1,
+                                                total = qrIds.size,
+                                                modifier = GlanceModifier.fillMaxWidth()
+                                            )
                                         }
                                     }
                                 }
                             } else {
                                 Column(
-                                    modifier = GlanceModifier.width(qrSizeDp),
+                                    modifier = GlanceModifier.width(controlsWidthDp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -361,7 +375,7 @@ class QrWidget : GlanceAppWidget() {
                                         modifier = GlanceModifier.size(qrSizeDp)
                                     )
                                     if (showLabel) {
-                                        Spacer(GlanceModifier.height(6.dp))
+                                        Spacer(GlanceModifier.height(4.dp))
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -390,7 +404,7 @@ class QrWidget : GlanceAppWidget() {
                                                 maxLines = 1,
                                                 style = TextStyle(
                                                     color = GlanceTheme.colors.onSurface,
-                                                    fontSize = 12.sp,
+                                                    fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     textAlign = TextAlign.Center
                                                 )
@@ -398,7 +412,7 @@ class QrWidget : GlanceAppWidget() {
                                         }
                                     }
                                     if (amountIntent != null) {
-                                        Spacer(GlanceModifier.height(5.dp))
+                                        Spacer(GlanceModifier.height(4.dp))
                                         AmountPillButton(
                                             amount = effectiveAmount,
                                             countdownLabel = countdownLabel,
@@ -409,8 +423,12 @@ class QrWidget : GlanceAppWidget() {
                                         )
                                     }
                                     if (hasMultiple) {
-                                        Spacer(GlanceModifier.height(5.dp))
-                                        SwitchQrBar(current = currentIndex + 1, total = qrIds.size)
+                                        Spacer(GlanceModifier.height(4.dp))
+                                        SwitchQrBar(
+                                            current = currentIndex + 1,
+                                            total = qrIds.size,
+                                            modifier = GlanceModifier.fillMaxWidth()
+                                        )
                                     }
                                 }
                             }
@@ -518,18 +536,23 @@ class SwitchQrActionCallback : ActionCallback {
 }
 
 @Composable
-private fun SwitchQrBar(current: Int, total: Int) {
+private fun SwitchQrBar(
+    current: Int,
+    total: Int,
+    modifier: GlanceModifier = GlanceModifier
+) {
     Row(
-        modifier = GlanceModifier
-            .cornerRadius(10.dp)
-            .background(GlanceTheme.colors.secondaryContainer)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+        modifier = modifier
+            .height(30.dp)
+            .cornerRadius(15.dp)
+            .background(GlanceTheme.colors.secondaryContainer),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = GlanceModifier
-                .size(20.dp)
-                .cornerRadius(8.dp)
+                .defaultWeight()
+                .fillMaxHeight()
+                .cornerRadius(15.dp)
                 .clickable(
                     actionRunCallback<SwitchQrActionCallback>(
                         actionParametersOf(QrWidgetKeys.PARAM_SWITCH_DELTA to -1)
@@ -541,7 +564,7 @@ private fun SwitchQrBar(current: Int, total: Int) {
                 provider = ImageProvider(R.drawable.ic_chevron_left),
                 contentDescription = "Previous QR",
                 colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer),
-                modifier = GlanceModifier.size(14.dp)
+                modifier = GlanceModifier.size(18.dp)
             )
         }
         Text(
@@ -549,15 +572,17 @@ private fun SwitchQrBar(current: Int, total: Int) {
             maxLines = 1,
             style = TextStyle(
                 color = GlanceTheme.colors.onSecondaryContainer,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
             ),
-            modifier = GlanceModifier.padding(horizontal = 4.dp)
+            modifier = GlanceModifier.padding(horizontal = 6.dp)
         )
         Box(
             modifier = GlanceModifier
-                .size(20.dp)
-                .cornerRadius(8.dp)
+                .defaultWeight()
+                .fillMaxHeight()
+                .cornerRadius(15.dp)
                 .clickable(
                     actionRunCallback<SwitchQrActionCallback>(
                         actionParametersOf(QrWidgetKeys.PARAM_SWITCH_DELTA to 1)
@@ -569,7 +594,7 @@ private fun SwitchQrBar(current: Int, total: Int) {
                 provider = ImageProvider(R.drawable.ic_chevron_right),
                 contentDescription = "Next QR",
                 colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer),
-                modifier = GlanceModifier.size(14.dp)
+                modifier = GlanceModifier.size(18.dp)
             )
         }
     }
@@ -765,8 +790,12 @@ private fun EmptyWidgetContent(
             )
         )
         if (switchCurrent != null && switchTotal != null) {
-            Spacer(GlanceModifier.height(6.dp))
-            SwitchQrBar(current = switchCurrent, total = switchTotal)
+            Spacer(GlanceModifier.height(8.dp))
+            SwitchQrBar(
+                current = switchCurrent,
+                total = switchTotal,
+                modifier = GlanceModifier.fillMaxWidth()
+            )
         }
     }
 }

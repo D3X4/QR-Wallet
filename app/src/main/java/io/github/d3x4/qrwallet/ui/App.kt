@@ -458,7 +458,7 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
             InfoScreen(
                 appTheme = state.appTheme,
                 quickAmounts = state.quickAmounts,
-                widgetAmountTimeout = state.widgetAmountTimeout,
+                widgetResetSeconds = state.widgetResetSeconds,
                 updateFrequency = state.updateFrequency,
                 lastUpdateCheckAt = state.lastUpdateCheckAt,
                 updateChecking = state.updateChecking,
@@ -469,9 +469,9 @@ fun QrWalletApp(viewModel: QrWalletViewModel) {
                     viewModel.setQuickAmounts(updated)
                     showMessage("Quick amounts updated")
                 },
-                onWidgetAmountTimeoutChange = { timeout ->
-                    viewModel.setWidgetAmountTimeout(timeout)
-                    showMessage("Widget auto-reset: ${timeout.label}")
+                onWidgetResetSecondsChange = { seconds ->
+                    viewModel.setWidgetResetSeconds(seconds)
+                    showMessage("Widget auto-reset: ${io.github.d3x4.qrwallet.data.WalletState.formatResetDuration(seconds)}")
                 },
                 onExportBackup = {
                     showExportDialog = true

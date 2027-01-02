@@ -6,4 +6,6 @@
     <string name="scanner_widget_label">QR Scanner</string>
     <string name="scanner_widget_description">Open the QR scanner right from your home screen</string>
     <string name="github_url">https://github.com/D3X4</string>
+    <string name="repo_url">https://github.com/D3X4/QR-Wallet</string>
+    <string name="releases_url">https://github.com/D3X4/QR-Wallet/releases</string>
 </resources>

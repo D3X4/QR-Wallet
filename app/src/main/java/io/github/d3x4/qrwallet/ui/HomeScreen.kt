@@ -28,8 +28,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -150,7 +150,7 @@ fun HomeScreen(
                         }
                     }
                     IconButton(onClick = onOpenInfo) {
-                        Icon(Icons.Default.Info, "Instructions & info")
+                        Icon(Icons.Default.Settings, "Settings")
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -166,12 +166,12 @@ fun HomeScreen(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.size(52.dp)
+                    modifier = Modifier.size(56.dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_qr_scan),
                         contentDescription = "Scan QR",
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(29.dp)
                     )
                 }
                 ExtendedFloatingActionButton(

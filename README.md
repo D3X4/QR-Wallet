@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.3.0-000000" />
+  <img alt="Version" src="https://img.shields.io/badge/version-1.3.1-000000" />
   <img alt="Android" src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024--35)-3DDC84" />
   <img alt="APK Size" src="https://img.shields.io/badge/universal%20APK-~2.5%20MB-FFC107" />
   <img alt="Offline First" src="https://img.shields.io/badge/privacy-100%25%20offline-000000" />

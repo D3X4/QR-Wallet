@@ -5,14 +5,14 @@
     android:background="@drawable/widget_bg_rounded"
     android:gravity="center"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="8dp">
 
     <FrameLayout
-        android:layout_width="46dp"
-        android:layout_height="46dp"
+        android:layout_width="54dp"
+        android:layout_height="54dp"
         android:background="@drawable/widget_plate_rounded"
         android:backgroundTint="#FFFFC107"
-        android:padding="10dp">
+        android:padding="9dp">
 
         <ImageView
             android:layout_width="match_parent"

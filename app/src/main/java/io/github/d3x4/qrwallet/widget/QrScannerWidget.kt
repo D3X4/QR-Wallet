@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
@@ -54,8 +55,15 @@ class QrScannerWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             val size = LocalSize.current
+            val minDim = min(size.width, size.height)
             val isWide = size.width >= 120.dp && size.width >= size.height * 1.35f
             val showLabel = size.height >= 92.dp
+            val widePlate = (size.height - 14.dp).coerceIn(40.dp, 56.dp)
+            val squarePlate = if (showLabel) {
+                (minDim - 38.dp).coerceIn(50.dp, 72.dp)
+            } else {
+                (minDim - 12.dp).coerceIn(44.dp, 68.dp)
+            }
             val scanIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -71,7 +79,7 @@ class QrScannerWidget : GlanceAppWidget() {
                         .cornerRadius(22.dp)
                         .background(ColorProvider(Color(0xFF000000)))
                         .clickable(actionStartActivity(scanIntent))
-                        .padding(10.dp),
+                        .padding(6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isWide) {
@@ -81,8 +89,8 @@ class QrScannerWidget : GlanceAppWidget() {
                         ) {
                             Box(
                                 modifier = GlanceModifier
-                                    .size(36.dp)
-                                    .cornerRadius(12.dp)
+                                    .size(widePlate)
+                                    .cornerRadius(14.dp)
                                     .background(ColorProvider(Color(0xFFFFC107))),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -90,7 +98,7 @@ class QrScannerWidget : GlanceAppWidget() {
                                     provider = ImageProvider(R.drawable.ic_qr_scan),
                                     contentDescription = "Scan QR",
                                     colorFilter = ColorFilter.tint(ColorProvider(Color(0xFF1F1400))),
-                                    modifier = GlanceModifier.size(22.dp)
+                                    modifier = GlanceModifier.size(widePlate * 0.64f)
                                 )
                             }
                             Spacer(GlanceModifier.width(10.dp))
@@ -121,8 +129,8 @@ class QrScannerWidget : GlanceAppWidget() {
                         ) {
                             Box(
                                 modifier = GlanceModifier
-                                    .size(if (showLabel) 46.dp else 36.dp)
-                                    .cornerRadius(14.dp)
+                                    .size(squarePlate)
+                                    .cornerRadius(16.dp)
                                     .background(ColorProvider(Color(0xFFFFC107))),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -130,7 +138,7 @@ class QrScannerWidget : GlanceAppWidget() {
                                     provider = ImageProvider(R.drawable.ic_qr_scan),
                                     contentDescription = "Scan QR",
                                     colorFilter = ColorFilter.tint(ColorProvider(Color(0xFF1F1400))),
-                                    modifier = GlanceModifier.size(if (showLabel) 28.dp else 22.dp)
+                                    modifier = GlanceModifier.size(squarePlate * 0.68f)
                                 )
                             }
                             if (showLabel) {

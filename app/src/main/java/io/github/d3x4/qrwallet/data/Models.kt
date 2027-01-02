@@ -265,7 +265,7 @@ data class WalletState(
     val lastNotifiedVersion: String = "",
     val quickAmounts: List<String> = DEFAULT_QUICK_AMOUNTS,
     val widgetAmountTimeout: WidgetAmountTimeout = WidgetAmountTimeout.OFF,
-    val widgetResetSeconds: Int? = null,
+    val widgetResetSeconds: Int? = DEFAULT_RESET_SECONDS,
     val saveScanHistory: Boolean = true,
     val scanHistory: List<ScanHistoryEntry> = emptyList()
 ) {
@@ -274,6 +274,7 @@ data class WalletState(
         const val MAX_QUICK_AMOUNTS = 4
         const val MAX_SCAN_HISTORY = 50
         val PRESET_RESET_SECONDS = listOf(60, 180, 300) // 1 min, 3 min, 5 min
+        const val DEFAULT_RESET_SECONDS = 180 // 3 min
         const val MIN_RESET_SECONDS = 5
         const val MAX_RESET_SECONDS = 3600 // 60 min
 

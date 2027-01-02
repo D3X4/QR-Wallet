@@ -33,19 +33,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import io.github.d3x4.qrwallet.ui.CustomResetTimerDialog
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -123,16 +120,26 @@ class WidgetAmountActivity : ComponentActivity() {
                 var error by remember { mutableStateOf<String?>(null) }
                 var quickAmounts by remember { mutableStateOf(WalletState.DEFAULT_QUICK_AMOUNTS) }
                 var showQuickEditor by remember { mutableStateOf(false) }
-                // Default countdown timer is 3M (180s); user can switch to Off / 1m / 5m / Custom
-                var selectedTimeoutSeconds by remember { mutableStateOf<Int?>(180) }
+                // Default countdown timer loads from Settings (defaults to 3m / 180s)
+                var selectedTimeoutSeconds by remember { mutableStateOf<Int?>(WalletState.DEFAULT_RESET_SECONDS) }
                 var showCustomTimeout by remember { mutableStateOf(false) }
+
+                fun persistTimeout(seconds: Int?) {
+                    val clean = WalletState.clampResetSeconds(seconds)
+                    selectedTimeoutSeconds = clean
+                    scope.launch {
+                        repo.updateState { it.copy(widgetResetSeconds = clean) }
+                    }
+                }
 
                 LaunchedEffect(appWidgetId, initialAmount) {
                     runCatching { focusRequester.requestFocus() }
                     if (initialAmount.isNotBlank()) {
                         QrWidgetUpdater.clearWidgetAmount(applicationContext, appWidgetId)
                     }
-                    quickAmounts = WalletState.sanitizeQuickAmounts(repo.getState().quickAmounts)
+                    val saved = repo.getState()
+                    quickAmounts = WalletState.sanitizeQuickAmounts(saved.quickAmounts)
+                    selectedTimeoutSeconds = WalletState.clampResetSeconds(saved.widgetResetSeconds)
                 }
 
                 fun applyAmount(raw: String?) {
@@ -443,11 +450,11 @@ class WidgetAmountActivity : ComponentActivity() {
                                     selectedTimeoutSeconds !in WalletState.PRESET_RESET_SECONDS
                                 val options: List<Triple<String, Boolean, () -> Unit>> = buildList {
                                     add(Triple("Off", selectedTimeoutSeconds == null) {
-                                        selectedTimeoutSeconds = null
+                                        persistTimeout(null)
                                     })
                                     WalletState.PRESET_RESET_SECONDS.forEach { sec ->
                                         add(Triple("${sec / 60}m", selectedTimeoutSeconds == sec) {
-                                            selectedTimeoutSeconds = sec
+                                            persistTimeout(sec)
                                         })
                                     }
                                     add(
@@ -606,72 +613,13 @@ class WidgetAmountActivity : ComponentActivity() {
                 }
 
                 if (showCustomTimeout) {
-                    var valueText by remember { mutableStateOf((selectedTimeoutSeconds ?: 30).toString()) }
-                    var useMinutes by remember {
-                        mutableStateOf((selectedTimeoutSeconds ?: 0) >= 60 && (selectedTimeoutSeconds ?: 0) % 60 == 0)
-                    }
-                    var inputErr by remember { mutableStateOf<String?>(null) }
-
-                    AlertDialog(
-                        onDismissRequest = { showCustomTimeout = false },
-                        title = { Text("Custom auto-reset") },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    text = "Choose between 5 seconds and 60 minutes.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(
-                                        selected = !useMinutes,
-                                        onClick = {
-                                            useMinutes = false
-                                            inputErr = null
-                                        },
-                                        label = { Text("Seconds") }
-                                    )
-                                    FilterChip(
-                                        selected = useMinutes,
-                                        onClick = {
-                                            useMinutes = true
-                                            inputErr = null
-                                        },
-                                        label = { Text("Minutes") }
-                                    )
-                                }
-                                OutlinedTextField(
-                                    value = valueText,
-                                    onValueChange = {
-                                        valueText = it.filter(Char::isDigit)
-                                        inputErr = null
-                                    },
-                                    label = { Text(if (useMinutes) "Minutes (1–60)" else "Seconds (5–3600)") },
-                                    isError = inputErr != null,
-                                    supportingText = inputErr?.let { m -> { Text(m) } },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
+                    CustomResetTimerDialog(
+                        currentSeconds = selectedTimeoutSeconds,
+                        onSave = { totalSec ->
+                            persistTimeout(totalSec)
+                            showCustomTimeout = false
                         },
-                        confirmButton = {
-                            TextButton(
-                                onClick = {
-                                    val n = valueText.toIntOrNull()
-                                    val totalSec = if (n == null) null else if (useMinutes) n * 60 else n
-                                    if (totalSec == null || totalSec !in WalletState.MIN_RESET_SECONDS..WalletState.MAX_RESET_SECONDS) {
-                                        inputErr = if (useMinutes) "Enter 1 to 60 minutes" else "Enter 5 to 3600 seconds"
-                                    } else {
-                                        selectedTimeoutSeconds = totalSec
-                                        showCustomTimeout = false
-                                    }
-                                }
-                            ) { Text("Set timer") }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { showCustomTimeout = false }) { Text("Cancel") }
-                        }
+                        onDismiss = { showCustomTimeout = false }
                     )
                 }
 
